@@ -92,7 +92,7 @@ export const ideGitView = () => String.raw`
             state.busy = true;
             gitNoticeText(gitLabel('working'));
             renderIDEGit();
-            const fields = { operation, workspace: state.workspace, path: state.workspacePrefix ? state.folder : state.root ?? state.folder,
+            const fields = { operation, workspace: state.workspace, path: state.root ?? state.folder,
                 git: { page: state.page, tracked: state.filter === 'tracked_files', ...git }, text: options.text, approved: options.approved };
             ideRequest('ide_git', fields, reply => {
                 if (gitView !== state) return;
@@ -107,7 +107,6 @@ export const ideGitView = () => String.raw`
                 if (reply.snapshot) {
                     state.snapshot = reply.snapshot;
                     state.root = reply.root;
-                    state.workspacePrefix = reply.workspace_prefix;
                     state.marks.clear();
                 }
                 if (reply.tracked) {
@@ -296,11 +295,7 @@ export const ideGitView = () => String.raw`
                 button.title = path;
                 button.disabled = state.busy;
                 if (conflicted(file)) {
-                    const prefix = state.workspacePrefix ? state.workspacePrefix + '/' : state.root === '.' ? '' : state.root + '/';
-                    if (!state.workspacePrefix || file.Path.startsWith(prefix)) {
-                        const editorPath = state.workspacePrefix ? file.Path.slice(prefix.length) : prefix + file.Path;
-                        gitAction(row, 'edit', () => { closeIDEGit(); loadIDEPath(editorPath); });
-                    }
+                    gitAction(row, 'edit', () => { closeIDEGit(); loadIDEPath((state.root === '.' ? '' : state.root + '/') + file.Path); });
                     gitAction(row, 'resolve', () => gitRequest('resolve', { paths: [file.Path] }));
                 } else {
                     gitAction(row, fileIndex ? 'unstage' : 'stage', () => gitRequest(fileIndex ? 'unstage' : 'stage', { index: fileIndex, paths: [file.Path] }));
@@ -329,9 +324,7 @@ export const ideGitView = () => String.raw`
             gitAction(gitActions, 'stage_all', () => gitRequest('stage_all'), !unstaged.length || Boolean(conflicts.length));
             gitAction(gitActions, 'unstage_all', () => gitRequest('unstage_all'), !staged.length || Boolean(conflicts.length));
             gitAction(gitActions, 'amend', () => gitForm('amend', 'commit_message', snapshot.LastSubject), !snapshot.Head || Boolean(conflicts.length));
-            if (!state.workspacePrefix) {
-                gitAction(gitActions, 'ignore', () => { closeIDEGit(); loadIDEPath((state.root === '.' ? '' : state.root + '/') + '.gitignore'); });
-            }
+            gitAction(gitActions, 'ignore', () => { closeIDEGit(); loadIDEPath((state.root === '.' ? '' : state.root + '/') + '.gitignore'); });
         }
 
         function buildGitTree(files) {
@@ -422,7 +415,7 @@ export const ideGitView = () => String.raw`
                     else if (!result.ok) gitNoticeText(result.error, true);
                 });
                 window.ReactNativeWebView?.postMessage(JSON.stringify({ type: '_ide_git_remote_form', value,
-                    workspace: state.workspace, path: state.workspacePrefix ? state.folder : state.root, page: state.page, remote: reply.remote }));
+                    workspace: state.workspace, path: state.root, page: state.page, remote: reply.remote }));
             } }));
             const fields = { remote: snapshot.Remote, branch: snapshot.Branch };
             gitAction(gitBody, 'fetch', () => gitRequest('fetch', fields), !fields.remote);

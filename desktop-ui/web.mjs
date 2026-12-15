@@ -2040,6 +2040,19 @@ export const createClientHTML = (nativeApplicationVersion) => `
                     <label class="form-group">${htmlText("mobile_pat_short")}<input class="form-control" type="password" id="team-GitPAT" autocomplete="off" autocapitalize="none" spellcheck="false">
                     </label>
                 </div>
+                <div class="section-header">${htmlText("mobile_workspace_git_title")}</div>
+                <small id="team-workspace-path"></small>
+                <label class="form-group">${htmlText("mobile_remote_url")}<input class="form-control" type="password" id="team-WorkspaceRemote" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+                <div class="form-row">
+                    <label class="form-group">${htmlText("mobile_git_username")}<input class="form-control" type="password" id="team-WorkspaceUser" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+                    <label class="form-group">${htmlText("mobile_pat_short")}<input class="form-control" type="password" id="team-WorkspacePAT" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+                </div>
+                <div class="form-row" id="workspace-git-actions" hidden>
+                    <button type="button" class="modal-btn btn-secondary" id="btn-team-workspace_pull">${htmlText("mobile_pull")}</button>
+                    <button type="button" class="modal-btn btn-secondary" id="btn-team-workspace_push">${htmlText("mobile_push")}</button>
+                    <button type="button" class="modal-btn btn-secondary" id="btn-team-workspace_sync">${htmlText("mobile_sync_now")}</button>
+                    <button type="button" class="modal-btn btn-secondary" id="btn-team-workspace_off">${htmlText("mobile_workspace_git_off")}</button>
+                </div>
                 <div class="section-header">${htmlText("mobile_team_identity")}</div>
                 <textarea class="form-control" id="team-identity" rows="4" aria-label="${htmlText("mobile_team_identity")}">
                 </textarea>
@@ -3257,6 +3270,8 @@ export const createClientHTML = (nativeApplicationVersion) => `
             identity.defaultValue = identity.value;
             identity.disabled = Boolean(edit.identity_unavailable);
             document.getElementById('team-existing-actions').hidden = !edit.path;
+            document.getElementById('workspace-git-actions').hidden = !edit.workspace_configured;
+            document.getElementById('team-workspace-path').textContent = edit.workspace_path || '';
             document.getElementById('btn-team-restore').hidden = Boolean(edit.path);
             document.getElementById('team-peer-list').textContent = (edit.peers || []).join('\\n') || ${scriptText("no_peer_teams_detected_on_this_channel")};
             teamCredentialPresence = edit.configured || {};
@@ -3350,7 +3365,7 @@ export const createClientHTML = (nativeApplicationVersion) => `
             });
         }
 
-        const teamFields = {'Remote': 'Remote', 'GitUser': 'git_user_', 'GitPAT': 'git_pat_', 'Relay': 'Relay', 'RelayUser': 'mesh_relay_user_', 'RelayPAT': 'mesh_relay_pat_', 'Seed': 'mesh_seed_'};
+        const teamFields = {'Remote': 'Remote', 'WorkspaceRemote': 'WorkspaceRemote', 'WorkspaceUser': 'WorkspaceUser', 'WorkspacePAT': 'WorkspacePAT', 'GitUser': 'git_user_', 'GitPAT': 'git_pat_', 'Relay': 'Relay', 'RelayUser': 'mesh_relay_user_', 'RelayPAT': 'mesh_relay_pat_', 'Seed': 'mesh_seed_'};
         function resetTeamSecrets(configured = {}) {
             for (const [field, marker] of Object.entries(teamFields)) {
                 const input = document.getElementById('team-' + field);
@@ -3411,7 +3426,7 @@ export const createClientHTML = (nativeApplicationVersion) => `
         }
         document.getElementById('btn-save-team').onclick = () => submitTeam('save_team');
         document.getElementById('btn-team-restore').onclick = () => submitTeam('restore_team');
-        for (const operation of ['pull','push','sync','publish','peers']) {
+        for (const operation of ['pull','push','sync','publish','peers','workspace_pull','workspace_push','workspace_sync','workspace_off']) {
             document.getElementById('btn-team-' + operation).onclick = () => {
                 document.getElementById('team-feedback').textContent = ${scriptText("mobile_team_working")};
                 sendToBridge({action:'team_operation', operation, path:editingTeamPath});

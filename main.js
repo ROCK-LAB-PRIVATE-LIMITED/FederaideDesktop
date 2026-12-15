@@ -219,7 +219,7 @@ async function startSandbox(broadcastStatus) {
     const cache = '/home/federate/.cache/federaide-desktop';
     await docker('exec', container, 'mkdir', '-p', cache);
     await docker('exec', container, 'chmod', '700', cache);
-    return guestProcess(['-i', '-e', 'CACHE_DIR=' + cache, '-e', 'TZ=' + Intl.DateTimeFormat().resolvedOptions().timeZone, container, '/usr/local/bin/federaide-bridge']);
+    return guestProcess(['-i', '-e', 'CACHE_DIR=' + cache, '-e', 'FEDLITE_WORKSPACES_DIR=/workspace', '-e', 'TZ=' + Intl.DateTimeFormat().resolvedOptions().timeZone, container, '/usr/local/bin/federaide-bridge']);
 }
 
 if (!app.requestSingleInstanceLock()) app.quit();

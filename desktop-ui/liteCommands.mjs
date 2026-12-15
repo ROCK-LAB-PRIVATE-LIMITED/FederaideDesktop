@@ -40,6 +40,14 @@ export const liteCommands = () => `
                     openTeamsModal();
                     return;
                 }
+                if (/^workspace\\s+whitelist(?:\\s|$)/i.test(arg)) {
+                    sendToBridge({ action: 'workspace_allowlist', text: arg.split(/\\s+/).slice(2).join(' ') });
+                    return;
+                }
+                if (arg.toLowerCase() === 'workspace') {
+                    openTeamsModal();
+                    return;
+                }
                 const name = arg.match(/^switch\\s+(.+)$/i)?.[1];
                 const team = name && cachedTeams.find(item => item.name.toLowerCase() === name.toLowerCase() || item.path === name);
                 if (!team) return false;

@@ -30,6 +30,9 @@ export function bridgeError(code) {
       return uiText('mobile_lite_keyring_exists');
     case 'cannot_delete_last_agent':
       return uiText('cannot_delete_last_agent');
+    case 'workspace_git_disabled': return uiText('mobile_workspace_git_disabled');
+    case 'workspace_git_failed': return uiText('mobile_workspace_git_failed');
+    case 'workspace_allowlist_invalid': return uiText('mobile_workspace_allowlist_invalid');
     case 'team_operation_failed': return uiText('mobile_team_operation_failed');
     case 'team_repo_missing': return uiText('mobile_team_repo_missing');
     case 'team_restore_failed': return uiText('mobile_team_restore_failed');
@@ -112,6 +115,7 @@ export function bridgeError(code) {
       return uiText('mobile_lite_attachment_failed');
     case 'agent_rename_unsupported':
       return uiText('mobile_lite_agent_rename_unsupported');
+    case 'delete_agent_failed': return uiText('mobile_delete_agent_failed');
     case 'save_agent_failed':
     case 'invalid_agent':
       return uiText('mobile_lite_check_agent_connection');
@@ -287,6 +291,8 @@ export function webEvents(message) {
         return ok ? [{ type: 'global_settings_data', data: message.data }] : [{ type: 'log', content: error }];
       case 'get_sessions':
         return ok ? [{ type: 'sessions_list_data', sessions: message.sessions }] : [{ type: 'log', content: error }];
+      case 'workspace_allowlist':
+        return [{ type: 'notice', content: ok ? message.rules : error }];
       case 'edit_team':
       case 'team_operation':
       case 'restore_team':
