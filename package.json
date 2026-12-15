@@ -14,10 +14,10 @@
     "test": "node --test tests/*.test.cjs"
   },
   "dependencies": {
-    "dompurify": "^3.2.4",
+    "dompurify": "^3.5.1",
     "electron-updater": "^6.3.9",
     "highlight.js": "^11.9.0",
-    "katex": "^0.16.11",
+    "katex": "^0.18.11",
     "marked": "^9.1.6",
     "marked-katex-extension": "^5.1.2"
   },

@@ -50,3 +50,23 @@ test('packaging fails before producing an app when the arm64 bridge is absent or
     await assert.rejects(packageEngine(context), /missing or empty:.*fedlite-linux-arm64/);
     await assert.rejects(fs.stat(context.appOutDir), { code: 'ENOENT' });
 });
+
+test('packaging reads engine files staged outside the project directory', async t => {
+    const context = await fixture(t, 'linux');
+    const artifactDir = await fs.mkdtemp(path.join(os.tmpdir(), 'federaide-engine-artifact-'));
+    t.after(() => fs.rm(artifactDir, { recursive: true, force: true }));
+    for (const file of engineFiles) await fs.writeFile(path.join(artifactDir, file), file);
+
+    const previous = process.env.FEDERAIDE_ENGINE_DIR;
+    process.env.FEDERAIDE_ENGINE_DIR = artifactDir;
+    try {
+        await packageEngine(context);
+    } finally {
+        if (previous === undefined) delete process.env.FEDERAIDE_ENGINE_DIR;
+        else process.env.FEDERAIDE_ENGINE_DIR = previous;
+    }
+    for (const file of engineFiles) {
+        const installed = path.join(context.appOutDir, 'resources', 'engine', file);
+        assert.equal(await fs.readFile(installed, 'utf8'), file);
+    }
+});
