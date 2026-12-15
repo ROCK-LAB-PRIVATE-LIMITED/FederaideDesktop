@@ -1,0 +1,61 @@
+name: Refresh Desktop npm dependencies
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Resolve Desktop dependencies
+        run: |
+          npm install --package-lock-only --ignore-scripts --no-audit \
+            dompurify@latest electron-updater@latest highlight.js@latest katex@0.18 \
+            marked@18 marked-katex-extension@latest
+          npm install --package-lock-only --ignore-scripts --no-audit --save-dev \
+            electron@latest electron-builder@latest
+          npm update --package-lock-only --ignore-scripts --no-audit
+      - name: Apply compatible security fixes and report remaining advisories
+        run: |
+          mkdir dependency-update
+          npm audit fix --package-lock-only --ignore-scripts --json > dependency-update/npm-fixes.json || test "$?" -eq 1
+          git diff --binary -- package.json package-lock.json > dependency-update/npm-update.patch
+          npm audit --json > dependency-update/npm-audit.json || test "$?" -eq 1
+          node -e 'const report = require("./dependency-update/npm-audit.json"); if (report.error || !report.metadata?.vulnerabilities) throw new Error(JSON.stringify(report.error ?? report)); console.log(report.metadata.vulnerabilities)'
+          npm ci --ignore-scripts --no-audit
+      - name: Read pinned Mobile revision
+        id: mobile
+        run: |
+          commit=$(cat scripts/mobile-source.commit)
+          [[ "$commit" =~ ^[0-9a-f]{40}$ ]]
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          repository: ROCK-LAB-PRIVATE-LIMITED/FederaideMobile
+          ref: ${{ steps.mobile.outputs.commit }}
+          token: ${{ secrets.FEDERAIDE_SOURCE_TOKEN || github.token }}
+          path: .sources/mobile
+          persist-credentials: false
+      - name: Verify the shared renderer and Desktop tests
+        run: |
+          npm run prepare:desktop -- --ui-only
+          npm test
+        env:
+          FEDERAIDE_MOBILE_SOURCE_REPO: ${{ github.workspace }}/.sources/mobile
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: desktop-npm-update
+          path: dependency-update/
+          if-no-files-found: ignore
