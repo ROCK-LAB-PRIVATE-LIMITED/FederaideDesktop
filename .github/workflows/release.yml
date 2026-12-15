@@ -199,7 +199,7 @@ jobs:
         include:
           # 1. macOS Apple Silicon (M1 / M2 / M3 / M4)
           - name: macOS-ARM64
-            os: macos-14
+            os: macos-15
             build_cmd: npx electron-builder --mac --arm64 -p never
             artifact_pattern: |
               dist/*.dmg
