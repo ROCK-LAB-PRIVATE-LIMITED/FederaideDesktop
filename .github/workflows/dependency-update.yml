@@ -34,16 +34,16 @@ jobs:
           npm audit --json > dependency-update/npm-audit.json || test "$?" -eq 1
           node -e 'const report = require("./dependency-update/npm-audit.json"); if (report.error || !report.metadata?.vulnerabilities) throw new Error(JSON.stringify(report.error ?? report)); console.log(report.metadata.vulnerabilities)'
           npm ci --ignore-scripts --no-audit
-      - name: Read pinned Mobile revision
+      - name: Read Mobile release tag
         id: mobile
         run: |
-          commit=$(cat scripts/mobile-source.commit)
-          [[ "$commit" =~ ^[0-9a-f]{40}$ ]]
-          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          tag=$(cat scripts/mobile-source.version)
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
         with:
           repository: ROCK-LAB-PRIVATE-LIMITED/FederaideMobile
-          ref: ${{ steps.mobile.outputs.commit }}
+          ref: refs/tags/${{ steps.mobile.outputs.tag }}
           token: ${{ secrets.FEDERAIDE_SOURCE_TOKEN || github.token }}
           path: .sources/mobile
           persist-credentials: false

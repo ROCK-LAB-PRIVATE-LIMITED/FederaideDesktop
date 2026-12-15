@@ -112,14 +112,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - id: mobile
+        name: Read Mobile release tag
         run: |
-          commit=$(cat scripts/mobile-source.commit)
-          [[ "$commit" =~ ^[0-9a-f]{40}$ ]]
-          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          tag=$(cat scripts/mobile-source.version)
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
         with:
           repository: ROCK-LAB-PRIVATE-LIMITED/FederaideMobile
-          ref: ${{ steps.mobile.outputs.commit }}
+          ref: refs/tags/${{ steps.mobile.outputs.tag }}
           token: ${{ secrets.FEDERAIDE_SOURCE_TOKEN || github.token }}
           path: .sources/mobile
           persist-credentials: false
