@@ -102,12 +102,94 @@ jobs:
           path: resources/images/
           retention-days: 1
 
+  prepare-fedlite:
+    name: Build shared UI and Fedlite bridge
+    needs: [check-version]
+    if: needs.check-version.outputs.should_release == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - id: mobile
+        run: |
+          commit=$(cat scripts/mobile-source.commit)
+          [[ "$commit" =~ ^[0-9a-f]{40}$ ]]
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          repository: ROCK-LAB-PRIVATE-LIMITED/FederaideMobile
+          ref: ${{ steps.mobile.outputs.commit }}
+          token: ${{ secrets.FEDERAIDE_SOURCE_TOKEN || github.token }}
+          path: .sources/mobile
+          persist-credentials: false
+      - id: engine
+        run: |
+          tag=$(cat .sources/mobile/bridge/federaide-lite.version)
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          repository: ROCK-LAB-PRIVATE-LIMITED/federaide-lite
+          ref: refs/tags/${{ steps.engine.outputs.tag }}
+          token: ${{ secrets.FEDERAIDE_SOURCE_TOKEN || github.token }}
+          path: .sources/fedlite
+          fetch-tags: true
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: .sources/fedlite/go.mod
+          cache-dependency-path: .sources/fedlite/go.mod
+      - run: npm ci || npm install --no-audit
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      - run: npm run prepare:desktop
+        env:
+          FEDERAIDE_MOBILE_SOURCE_REPO: ${{ github.workspace }}/.sources/mobile
+          FEDLITE_SOURCE_REPO: ${{ github.workspace }}/.sources/fedlite
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - name: Build sandbox Whisper binaries
+        run: |
+          for arch in amd64 arm64; do
+            docker buildx build --platform "linux/$arch" -f Dockerfile.whisper --output "type=local,dest=/tmp/whisper-$arch" .
+            install -m 755 "/tmp/whisper-$arch/whisper-cli" "resources/engine/whisper-linux-$arch"
+          done
+          cp /tmp/whisper-amd64/LICENSE-whisper.cpp resources/engine/
+      - name: Verify offline Whisper transcription
+        run: |
+          curl --fail --location --retry 3 -o /tmp/whisper-test.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.en-q5_1.bin
+          echo 'c77c5766f1cef09b6b7d47f21b546cbddd4157886b3b5d6d4f709e91e66c7c2b  /tmp/whisper-test.bin' | sha256sum --check
+          curl --fail --location --retry 3 -o /tmp/whisper-test.wav https://raw.githubusercontent.com/ggml-org/whisper.cpp/v1.9.6/samples/jfk.wav
+          resources/engine/whisper-linux-amd64 -m /tmp/whisper-test.bin -l en -ng -otxt -of - -sns -f /tmp/whisper-test.wav > /tmp/whisper-test.txt
+          grep -Eiq 'ask not|your country' /tmp/whisper-test.txt
+      - run: npm test
+      - run: node scripts/check-engine.cjs resources/engine/fedlite-linux-amd64 "${{ steps.engine.outputs.tag }}"
+      - name: Verify all engine files before upload
+        run: node scripts/package-engine.cjs resources/engine
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-ui
+          path: desktop-ui/
+          if-no-files-found: error
+          retention-days: 1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-engine
+          path: resources/engine/
+          if-no-files-found: error
+          retention-days: 1
+
   # =========================================================================
   # JOB 2: Build Electron Desktop Packages
   # =========================================================================
   build-and-release:
     name: Build (${{ matrix.name }})
-    needs: [check-version, prepare-docker-images]
+    needs: [check-version, prepare-docker-images, prepare-fedlite]
     if: needs.check-version.outputs.should_release == 'true'
     runs-on: ${{ matrix.os }}
     strategy:
@@ -116,7 +198,7 @@ jobs:
         include:
           # 1. macOS Apple Silicon (M1 / M2 / M3 / M4)
           - name: macOS-ARM64
-            os: macos-15
+            os: macos-14
             build_cmd: npx electron-builder --mac --arm64 -p never
             artifact_pattern: |
               dist/*.dmg
@@ -147,6 +229,12 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
+      - name: Download shared UI
+        uses: actions/download-artifact@v4
+        with:
+          name: desktop-ui
+          path: desktop-ui
+
       - name: Download Docker Images
         uses: actions/download-artifact@v4
         with:
@@ -166,7 +254,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: '24'
           cache: 'npm'
 
       - name: Setup Python
@@ -200,8 +288,21 @@ jobs:
       - name: Install NPM Dependencies
         run: npm ci || npm install
 
+      - name: Download Fedlite bridge and Whisper
+        uses: actions/download-artifact@v4
+        with:
+          name: desktop-engine
+          path: ${{ runner.temp }}/desktop-engine
+
+      - name: Verify downloaded engine files
+        run: node scripts/package-engine.cjs
+        env:
+          FEDERAIDE_ENGINE_DIR: ${{ runner.temp }}/desktop-engine
+
       - name: Build Electron Distribution Packages
         run: ${{ matrix.build_cmd }}
+        env:
+          FEDERAIDE_ENGINE_DIR: ${{ runner.temp }}/desktop-engine
 
       - name: Upload to GitHub Release
         uses: softprops/action-gh-release@v2
