@@ -1,0 +1,14 @@
+FROM debian:bookworm-slim AS build
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates git cmake g++ make
+RUN git clone --branch v1.9.6 --depth 1 https://github.com/ggml-org/whisper.cpp.git /src
+RUN cmake -S /src -B /build -DCMAKE_BUILD_TYPE=Release \
+    -DBUILD_SHARED_LIBS=OFF -DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_EXAMPLES=ON \
+    -DGGML_NATIVE=OFF -DGGML_OPENMP=OFF -DGGML_AVX=OFF -DGGML_AVX2=OFF \
+    -DGGML_FMA=OFF -DGGML_F16C=OFF -DGGML_BMI2=OFF \
+    -DCMAKE_EXE_LINKER_FLAGS="-static-libgcc -static-libstdc++" \
+ && cmake --build /build --target whisper-cli --parallel 2 \
+ && /build/bin/whisper-cli --version
+
+FROM scratch
+COPY --from=build /build/bin/whisper-cli /whisper-cli
+COPY --from=build /src/LICENSE /LICENSE-whisper.cpp

@@ -1,6 +1,6 @@
 {
   "name": "federaide-electron",
-  "version": "1.4.05",
+  "version": "1.5.2",
   "description": "FEDERaiDE Electron UI",
   "author": {
     "name": "ROCK LAB",
@@ -9,7 +9,9 @@
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "fetch:all": "python3 fetch-bin.py --all"
+    "fetch:all": "python3 fetch-bin.py --all",
+    "prepare:desktop": "bash scripts/prepare-desktop.sh",
+    "test": "node --test tests/*.test.cjs"
   },
   "dependencies": {
     "dompurify": "^3.2.4",
@@ -33,20 +35,17 @@
     },
     "icon": "assets/icon.png",
     "asar": true,
-    "asarUnpack": [
-      "*.py",
-      "electron_bridge.py",
-      "agent_core.py"
-    ],
     "files": [
       "main.js",
       "preload.js",
-      "index.html",
-      "renderer.js",
-      "electron_bridge.py",
-      "agent_core.py",
-      "assets/**/*",
-      "node_modules/**/*"
+      "desktop-host.js",
+      "desktop-transport.js",
+      "desktop-whisper.js",
+      "desktop-voice.js",
+      "desktop-voice-preload.js",
+      "desktop-form-preload.js",
+      "desktop-ui/**/*",
+      "assets/**/*"
     ],
     "extraResources": [
       {
@@ -56,6 +55,10 @@
       {
         "from": "resources/lima",
         "to": "lima"
+      },
+      {
+        "from": "resources/engine",
+        "to": "engine"
       }
     ],
     "mac": {
@@ -69,7 +72,10 @@
           "from": "resources/images/federaide-debian-arm.tar.gz",
           "to": "images/federaide-debian-arm.tar.gz"
         }
-      ]
+      ],
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "FEDERaiDE uses the microphone when you hold Send to dictate."
+      }
     },
     "win": {
       "target": [
