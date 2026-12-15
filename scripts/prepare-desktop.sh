@@ -1,14 +1,18 @@
 #!/usr/bin/env bash
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
-mobile_commit=$(<"$root/scripts/mobile-source.commit")
+mobile_version=$(<"$root/scripts/mobile-source.version")
+if [[ ! "$mobile_version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+    printf 'Invalid Mobile release tag: %s\n' "$mobile_version" >&2
+    exit 1
+fi
 mobile_repo=${FEDERAIDE_MOBILE_SOURCE_REPO:-"$root/../FederaideMobile"}
 upstream_repo=${FEDLITE_SOURCE_REPO:-"$root/../federaide-lite"}
 temporary=$(mktemp -d)
 trap 'rm -rf "$temporary"' EXIT
 
 mkdir -p "$temporary/mobile"
-git -C "$mobile_repo" archive "$mobile_commit^{commit}" | tar -xf - -C "$temporary/mobile"
+git -C "$mobile_repo" archive "refs/tags/$mobile_version^{commit}" | tar -xf - -C "$temporary/mobile"
 mobile="$temporary/mobile"
 version=$(<"$mobile/bridge/federaide-lite.version")
 [[ "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]

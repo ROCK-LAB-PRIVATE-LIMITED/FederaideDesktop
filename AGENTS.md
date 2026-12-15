@@ -2,7 +2,7 @@
 
 ## Source ownership
 
-- Mobile owns shared chat and IDE HTML, CSS, JavaScript, and translations. Update common behavior in Mobile, then advance scripts/mobile-source.commit to the verified commit. Use the shared translation CSV for shared UI strings.
+- Mobile owns shared chat and IDE HTML, CSS, JavaScript, and translations. Update common behavior in Mobile, then advance scripts/mobile-source.version to the published Mobile release tag. Use the shared translation CSV for shared UI strings.
 - Fedlite owns agents, model calls, sessions, teams, memory, tools, Git and its credentials. Desktop builds the bridge from the exact release tag specified by the pinned Mobile checkout. Keep the bridge and UI on the same Mobile revision.
 - main.js manages Electron and the Lima/Docker sandbox. desktop-host.js handles platform services for the shared renderer. desktop-transport.js owns JSON-line IPC and private response IDs. desktop-media.js handles the desktop microphone and playback. desktop-voice.js owns the isolated Voice settings window, and desktop-whisper.js verifies local model downloads and runs offline dictation inside the sandbox.
 - Keep keyring passwords in the Electron main process after unlock. Use the isolated settings window for credential forms and avoid passing raw credentials back into the chat renderer. Keep Electron integration scoped to trusted top-level frames and execute tools, including Git, through the sandbox.
@@ -10,7 +10,7 @@
 
 ## Build and verify
 
-**npm run prepare:desktop** stages the UI from the sibling FederaideMobile repository and builds Linux engine binaries from the sibling federaide-lite repository. Set **FEDERAIDE_MOBILE_SOURCE_REPO** and **FEDLITE_SOURCE_REPO** to use other checkout paths. The pinned commit and release tag must exist in their respective checkouts.
+**npm run prepare:desktop** stages the UI from the sibling FederaideMobile repository and builds Linux engine binaries from the sibling federaide-lite repository. Set **FEDERAIDE_MOBILE_SOURCE_REPO** and **FEDLITE_SOURCE_REPO** to use other checkout paths. Both release tags must exist in their respective checkouts.
 
 **npm test** checks the generated browser scripts and bridge transport. The release workflow builds both Linux engine architectures and whisper.cpp inside Debian, verifies the amd64 handshake and a local transcription, and packages the assets for Desktop. For private source repos, configure **FEDERAIDE_SOURCE_TOKEN** with read access to Mobile and Fedlite.
 

@@ -106,5 +106,13 @@
         }
       ]
     }
+  },
+  "overrides": {
+    "app-builder-lib": {
+      "tar": "^8.1.9"
+    },
+    "@electron/rebuild": {
+      "node-gyp": "^13.2.0"
+    }
   }
 }
