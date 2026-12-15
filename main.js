@@ -103,6 +103,29 @@ function workspaceDirectory() {
         : path.join(os.homedir(), 'FederateWorkspace');
 }
 
+function workspaceOnHost(guestPath) {
+    if (!guestPath) return workspaceDirectory();
+    const mounts = [
+        ['/home/federate/.fedlite', path.join(os.homedir(), '.federaide', 'fedlite')],
+        ['/home/federate/FedLiteWorkspace', workspaceDirectory()],
+        ['/workspace', workspaceDirectory()],
+    ];
+    for (const [guestRoot, hostRoot] of mounts) {
+        const relative = path.posix.relative(guestRoot, guestPath);
+        if (relative === '..' || relative.startsWith('../')) continue;
+        try {
+            const realRoot = fs.realpathSync(hostRoot);
+            const directory = fs.realpathSync(path.join(hostRoot, ...relative.split('/')));
+            const local = path.relative(realRoot, directory);
+            if (local === '..' || local.startsWith('..' + path.sep) || path.isAbsolute(local)) continue;
+            if (fs.statSync(directory).isDirectory()) return directory;
+        } catch {
+            continue;
+        }
+    }
+    return workspaceDirectory();
+}
+
 async function startSandbox(broadcastStatus) {
     const ws = workspaceDirectory();
     const configDir = path.join(os.homedir(), '.federaide');
@@ -220,7 +243,7 @@ else {
                 { role: 'zoomIn' }, { role: 'zoomOut' }, { role: 'resetZoom' }, { role: 'togglefullscreen' },
                 { type: 'separator' },
                 { label: desktop.displayLabel, click: () => desktop.openDisplay() },
-                { label: desktop.workspaceLabel, click: () => shell.openPath(workspaceDirectory()) },
+                { label: desktop.workspaceLabel, click: () => shell.openPath(workspaceOnHost(desktop.workspaceLocation())) },
             ] },
         ]));
         mainWindow.on('closed', () => { mainWindow = null; });

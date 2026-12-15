@@ -3931,8 +3931,6 @@ export const createClientHTML = (nativeApplicationVersion) => `
             document.getElementById('command-output-modal').style.display = 'flex';
         }
 
-        let lastOptimisticText = "";
-        let lastOptimisticTime = 0;
         let speakingAgents = new Set();
         let dictationEnabled = false;
         function receiveVoiceState(msg) {
@@ -4085,11 +4083,6 @@ export const createClientHTML = (nativeApplicationVersion) => `
         function appendMessageBlock(role, header, content, color, isMarkdown, silent = false) {
             const user = role === 'user';
             const clean = stripRichTags(content);
-            if (user && !silent && lastOptimisticText && Date.now() - lastOptimisticTime < 15000 &&
-                clean.trim() === lastOptimisticText) {
-                lastOptimisticText = '';
-                return;
-            }
             const follow = user || isChatFollowing();
             const body = createChatBubble(role, stripRichTags(header), color);
             const display = user ? extractChatAttachments(content) : { text: content, paths: [] };
@@ -4310,21 +4303,6 @@ export const createClientHTML = (nativeApplicationVersion) => `
                 fullText = (fullText ? fullText + ' ' : '') + attachmentTags;
             }
 
-            const body = appendMessageBlock('user', cachedUserName, fullText, cachedUserColor, true);
-            for (const attachment of pendingAttachments) {
-                if (!attachment.data?.startsWith('data:image/')) continue;
-                const preview = Array.from(body.querySelectorAll('img[data-chat-image]'))
-                    .find(image => image.chatSource === attachment.name);
-                if (preview) preview.src = attachment.data;
-                else appendChatImages(body, [attachment.data]);
-            }
-            chatContainer.scrollTop = chatContainer.scrollHeight;
-
-            // Save deduplication token after the bubble is mounted
-            lastOptimisticText = fullText.trim();
-            lastOptimisticTime = Date.now();
-
-            // 4. Dispatch input to backend (spinner will be triggered when the server responds)
             sendToBridge({ action: "input", text: fullText });
 
             // 5. Reset entry inputs

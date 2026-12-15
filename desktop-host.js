@@ -644,6 +644,7 @@ async function attachDesktop(window, sandbox) {
         startupURL,
         displayLabel: t('mobile_lite_tool_display'),
         workspaceLabel: t('mobile_workspace_directory'),
+        workspaceLocation: () => latestStatus?.workspace,
         openDisplay() {
             if (!backendReady || window.isDestroyed()) return;
             if (displayWindow && !displayWindow.isDestroyed()) return displayWindow.focus();

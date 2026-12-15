@@ -11,7 +11,7 @@ In **Voice**, choose an agent and enable speech or dictation. For offline dictat
 
 For FedVoice speech, describe the voice or choose a WAV reference, listen to the preview, and accept the voice. Enable it for the agent and save. The ElevenLabs tab also links to ElevenLabs Voice Design.
 
-Your default workspace is **Documents/FederateWorkspace** on macOS and **FederateWorkspace** in your home folder on Windows and Linux. Open it from the View menu. The View menu also opens the isolated desktop display for graphical programs.
+Each team opens its own **workspace** folder by default. Open the active workspace from the View menu. The View menu also opens the isolated desktop display for graphical programs. The old **FederateWorkspace** folder remains available under your home folder, inside **Documents** on macOS.
 
 Upgrading from the Python-based Desktop release keeps your existing workspace and Python data on disk. The Fedlite keyring, agents, and chat history start separately.
 
