@@ -6,6 +6,7 @@ const { mkdtemp, rename, rm } = require('node:fs/promises');
 const { pipeline } = require('node:stream/promises');
 const { once } = require('node:events');
 const { randomUUID } = require('node:crypto');
+const { createInterface } = require('node:readline');
 const { connectBridge } = require('./desktop-transport');
 const { createWhisper, modelFor, guestOutput } = require('./desktop-whisper');
 const { createVoicePanel, voiceURL, voicePreferences } = require('./desktop-voice');
@@ -15,6 +16,7 @@ const origin = scheme + '://app';
 const chatURL = origin + '/chat';
 const startupURL = origin + '/startup';
 const formURL = scheme + '://secure/form';
+const displayURL = 'http://127.0.0.1:6080/vnc.html?autoconnect=true&resize=scale';
 const isSameFrame = (event, window, url) => !window.isDestroyed() && event.sender === window.webContents &&
     event.senderFrame === window.webContents.mainFrame && event.senderFrame?.url === url;
 const escape = value => String(value ?? '').replace(/[&<>"']/g, ch => ({
@@ -28,10 +30,12 @@ function external(url) {
     } catch (_) {}
 }
 
-function blockNavigation(window) {
+function blockNavigation(window, allowFrame = () => false) {
     window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     window.webContents.on('will-navigate', event => event.preventDefault());
-    window.webContents.on('will-frame-navigate', event => event.preventDefault());
+    window.webContents.on('will-frame-navigate', event => {
+        if (!allowFrame(event)) event.preventDefault();
+    });
 }
 
 function formField(field) {
@@ -89,6 +93,8 @@ async function attachDesktop(window, sandbox) {
     let coldChat;
     let startupTimer;
     let fontRequest;
+    let displayWindow;
+    let displayWatcher;
     const errorNotice = code => send({ type: 'notice', content: bridgeError(code) });
     const call = (message, options) => transport.request(message, password, options);
     const write = message => transport.send(message, password);
@@ -102,12 +108,15 @@ async function attachDesktop(window, sandbox) {
         const html = request.url === startupURL ? startupHTML.replace('</main>', '<p id="desktop-startup-status" role="status"></p></main>') :
             request.url === chatURL && password ? createClientHTML(app.getVersion()) :
             request.url === formURL ? form?.html : request.url === voiceURL && voicePanel.html;
-        return html ? new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Content-Security-Policy': "frame-ancestors 'none'" } }) :
+        const framePolicy = request.url === chatURL ? 'http://127.0.0.1:6080' : "'none'";
+        return html ? new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Content-Security-Policy': "frame-ancestors 'none'; frame-src " + framePolicy } }) :
             new Response(null, { status: 404 });
     });
-    blockNavigation(window);
+    blockNavigation(window, event => event.isMainFrame === false && event.url === displayURL &&
+        window.webContents.getURL() === chatURL);
     window.webContents.on('did-finish-load', () => {
         if (window.webContents.getURL() !== chatURL || !password) return;
+        watchDisplay();
         if (coldChat) {
             const chat = coldChat;
             coldChat = undefined;
@@ -120,6 +129,7 @@ async function attachDesktop(window, sandbox) {
         clearTimeout(startupTimer);
         cancelDictation();
         voicePanel.close();
+        displayWatcher?.kill();
     });
     const permitMic = (contents, permission, requestingOrigin) => !window.isDestroyed() && contents === window.webContents && requestingOrigin?.replace(/\/$/, '') === origin && contents.getURL() === chatURL && voiceEnabled && !!recording && permission === 'media';
     session.defaultSession.setPermissionCheckHandler((contents, permission, requestingOrigin, details) =>
@@ -420,6 +430,9 @@ async function attachDesktop(window, sandbox) {
         if (!password || !message || typeof message !== 'object') return;
         switch (message.type) {
             case '_open_url': return external(message.url);
+            case '_desktop_display':
+                if (message.popOut === true || (displayWindow && !displayWindow.isDestroyed())) return openDisplay();
+                return showInlineDisplay();
             case '_embedding_key_form': return embeddingKey();
             case '_managed_secrets_open': return manageSecrets();
             case '_ide_git_remote_form': return gitRemote(message);
@@ -639,22 +652,49 @@ async function attachDesktop(window, sandbox) {
         }
     });
 
-    let displayWindow;
+    function showInlineDisplay() {
+        if (backendReady && (!displayWindow || displayWindow.isDestroyed())) {
+            send({ type: 'desktop:show-display', url: displayURL });
+        }
+    }
+
+    function watchDisplay() {
+        if (displayWatcher || !sandbox.guest) return;
+        const child = sandbox.guest(['-e', 'DISPLAY=:1', sandbox.container, 'stdbuf', '-oL', 'xprop', '-spy', '-root', '_NET_CLIENT_LIST'],
+            ['ignore', 'pipe', 'ignore']);
+        displayWatcher = child;
+        const changes = createInterface({ input: child.stdout });
+        let hasWindow = false;
+        changes.on('line', line => {
+            if (!line.startsWith('_NET_CLIENT_LIST')) return;
+            const next = /\b0x0*[1-9a-f][0-9a-f]*\b/i.test(line);
+            if (next && !hasWindow) showInlineDisplay();
+            hasWindow = next;
+        });
+        child.once('error', () => changes.close());
+        child.once('close', () => {
+            changes.close();
+            if (displayWatcher === child) displayWatcher = undefined;
+        });
+    }
+
+    function openDisplay() {
+        if (!backendReady || window.isDestroyed()) return;
+        if (displayWindow && !displayWindow.isDestroyed()) return displayWindow.focus();
+        displayWindow = new BrowserWindow({
+            parent: window, width: 1024, height: 768, title: t('mobile_lite_tool_display'), autoHideMenuBar: true,
+            webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false },
+        });
+        blockNavigation(displayWindow);
+        void displayWindow.loadURL(displayURL).catch(() => errorNotice());
+    }
+
     return {
         startupURL,
         displayLabel: t('mobile_lite_tool_display'),
         workspaceLabel: t('mobile_workspace_directory'),
         workspaceLocation: () => latestStatus?.workspace,
-        openDisplay() {
-            if (!backendReady || window.isDestroyed()) return;
-            if (displayWindow && !displayWindow.isDestroyed()) return displayWindow.focus();
-            displayWindow = new BrowserWindow({
-                parent: window, width: 1024, height: 768,
-                webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false },
-            });
-            blockNavigation(displayWindow);
-            void displayWindow.loadURL('http://127.0.0.1:6080/vnc.html?autoconnect=true&resize=scale').catch(() => {});
-        },
+        openDisplay,
         status(text) {
             bootStatus = text;
             if (!window.isDestroyed() && window.webContents.getURL() === startupURL) window.webContents.send('desktop:startup', text);
@@ -669,6 +709,7 @@ async function attachDesktop(window, sandbox) {
                 void handleBridge(message).catch(() => errorNotice());
             }, () => {
                 backendReady = false;
+                displayWatcher?.kill();
                 clearTimeout(startupTimer);
                 password = undefined;
                 if (!window.isDestroyed() && !process.stdin.writableEnded) {

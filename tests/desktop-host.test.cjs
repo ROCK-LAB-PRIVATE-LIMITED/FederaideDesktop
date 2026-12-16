@@ -51,7 +51,16 @@ test('desktop restores chats and protects keyring and managed-secret forms from 
     }
 
     const window = new Window();
-    const app = await attachDesktop(window, {});
+    const displayProcess = Object.assign(new EventEmitter(), {
+        stdout: new PassThrough(), kill() { this.stdout.end(); this.emit('close'); },
+    });
+    const app = await attachDesktop(window, {
+        container: 'federaide-lite-sandbox',
+        guest(args) {
+            assert.deepEqual(args, ['-e', 'DISPLAY=:1', 'federaide-lite-sandbox', 'stdbuf', '-oL', 'xprop', '-spy', '-root', '_NET_CLIENT_LIST']);
+            return displayProcess;
+        },
+    });
     await window.loadURL(app.startupURL);
     assert.equal(protocolHandler({ url: 'federaide://app/chat' }).status, 404);
     const child = Object.assign(new EventEmitter(), {
@@ -83,6 +92,17 @@ test('desktop restores chats and protects keyring and managed-secret forms from 
     assert.equal(window.mainFrame.url, 'federaide://app/chat');
     assert.ok(replies.some(message => message.type === 'message_block' && message.content === 'restored'));
     assert.ok(!JSON.stringify(replies).includes('test-password'));
+
+    const displayMessages = () => replies.filter(message => message.type === 'desktop:show-display');
+    displayProcess.stdout.write('_NET_CLIENT_LIST(WINDOW): window id # \n');
+    assert.equal(displayMessages().length, 0);
+    displayProcess.stdout.write('_NET_CLIENT_LIST(WINDOW): window id # 0x0200004\n');
+    displayProcess.stdout.write('_NET_CLIENT_LIST(WINDOW): window id # 0x0200004, 0x0400012\n');
+    assert.equal(displayMessages().length, 1);
+    assert.match(displayMessages()[0].url, /^http:\/\/127\.0\.0\.1:6080\/vnc\.html\?/);
+    ipcMain.emit('desktop:web-message', chatSender, JSON.stringify({ type: '_desktop_display', url: 'https://invalid.example' }));
+    assert.equal(displayMessages().length, 2);
+    assert.equal(displayMessages()[1].url, displayMessages()[0].url);
 
     const requestLine = once(child.stdin, 'data');
     ipcMain.emit('desktop:web-message', chatSender, JSON.stringify({ action: 'get_status', password: 'untrusted' }));
