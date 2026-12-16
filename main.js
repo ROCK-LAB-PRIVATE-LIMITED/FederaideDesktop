@@ -242,10 +242,12 @@ else {
     app.whenReady().then(async () => {
         Menu.setApplicationMenu(null);
         mainWindow = new BrowserWindow({
+            title: 'FEDERaiDE Desktop',
             width: 1200, height: 800, minWidth: 420, minHeight: 400,
             icon: path.join(__dirname, 'assets', 'icon.png'), backgroundColor: '#060709',
             webPreferences: { preload: path.join(__dirname, 'preload.js'), nodeIntegration: false, sandbox: true, contextIsolation: true },
         });
+        mainWindow.on('page-title-updated', event => event.preventDefault());
         const desktop = await attachDesktop(mainWindow, {
             guest: (args, stdio) => guestProcess(args, stdio), container,
         });

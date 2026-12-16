@@ -30,7 +30,7 @@ bspc config focused_border_color '#8da8d5'
 BSPWM
 chmod 700 "$config_dir/bspwmrc"
 
-cat > "$config_dir/sxhkdrc" <<'SXHKD'
+shortcuts=$(cat <<'SXHKD'
 super + Return
     xterm
 super + e
@@ -52,6 +52,16 @@ super + {1-5}
 super + shift + {1-5}
     bspc node -d '^{1-5}'
 SXHKD
+)
+hotkeys=$(mktemp "$config_dir/sxhkdrc.XXXXXX")
+printf '%s\n\n%s\n' "$shortcuts" "$(sed 's/^super + /ctrl + alt + /' <<< "$shortcuts")" > "$hotkeys"
+reload_hotkeys=false
+if cmp -s "$hotkeys" "$config_dir/sxhkdrc"; then
+    rm -f "$hotkeys"
+else
+    mv -f "$hotkeys" "$config_dir/sxhkdrc"
+    reload_hotkeys=true
+fi
 
 cat > "$config_dir/polybar.ini" <<'POLYBAR'
 [bar/federaide]
@@ -145,6 +155,8 @@ fi
 
 if ! pgrep -u "$(id -u)" -x sxhkd >/dev/null; then
     nohup sxhkd -c "$config_dir/sxhkdrc" </dev/null >>"$config_dir/sxhkd.log" 2>&1 9>&- &
+elif "$reload_hotkeys"; then
+    pkill -USR1 -u "$(id -u)" -x sxhkd || true
 fi
 if ! pgrep -u "$(id -u)" -x polybar >/dev/null; then
     nohup polybar -c "$config_dir/polybar.ini" federaide </dev/null >>"$config_dir/polybar.log" 2>&1 9>&- &

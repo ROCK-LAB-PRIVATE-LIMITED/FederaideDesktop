@@ -69,4 +69,9 @@ const imports = [
 fs.writeFileSync(path.join(output, 'web.mjs'), rewriteImports(imports.join('\n')) + '\n\n' + template + '\n');
 stage('liteBridge');
 stage('startupView');
+for (const license of ['Michroma-OFL.txt', 'SpaceGrotesk-OFL.txt']) {
+    const relative = path.join('assets', license);
+    const source = path.join(mobile, relative);
+    if (fs.existsSync(source)) fs.copyFileSync(source, path.join(output, relative));
+}
 stage('googleFonts');
