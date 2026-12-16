@@ -56,13 +56,16 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libgl1 \
     libglvnd0 \
     libegl1 \
-    # TigerVNC, noVNC & AwesomeWM Window Manager
+    # TigerVNC, noVNC and the X11 tiling desktop
     tigervnc-standalone-server \
     tigervnc-common \
     novnc \
     websockify \
-    awesome \
-    awesome-extra \
+    bspwm \
+    sxhkd \
+    feh \
+    librsvg2-bin \
+    xterm \
     picom \
     xdotool \
     x11-utils \
@@ -122,6 +125,7 @@ RUN useradd -m -u 1000 -s /bin/bash federate && \
 
 WORKDIR /app
 COPY electron_bridge.py /app/electron_bridge.py
+COPY assets/configure-sandbox-desktop.sh /app/configure-sandbox-desktop.sh
 
 
 # Install full TUI IDE extras into container-managed .local directory
@@ -134,14 +138,14 @@ RUN uv tool install --force --no-cache \
     chown -R federate:federate /home/federate/.local
 
 # Configure GTK Dark Theme and Chromium container flags
-RUN mkdir -p /home/federate/.config/gtk-3.0 /home/federate/.config/awesome /etc/chromium.d && \
+RUN mkdir -p /home/federate/.config/gtk-3.0 /etc/chromium.d && \
     echo '[Settings]\ngtk-theme-name=Adwaita-dark\ngtk-icon-theme-name=Papirus-Dark\ngtk-application-prefer-dark-theme=1' > /home/federate/.config/gtk-3.0/settings.ini && \
     echo 'export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --no-sandbox --disable-dev-shm-usage"' > /etc/chromium.d/default-flags && \
     update-alternatives --set x-www-browser /usr/bin/chromium || true && \
     update-alternatives --set gnome-www-browser /usr/bin/chromium || true && \
     chown -R federate:federate /home/federate/.config
 
-# Configure background noVNC, PulseAudio, and AwesomeWM startup script
+# Configure background noVNC, PulseAudio, and bspwm startup script
 RUN cat << 'EOF' > /entrypoint.sh
 #!/bin/bash
 set -e
@@ -154,7 +158,8 @@ sudo mkdir -p /tmp/.X11-unix && sudo chmod 1777 /tmp/.X11-unix 2>/dev/null || tr
 sudo pkill -9 -f "Xtigervnc" 2>/dev/null || true
 sudo pkill -9 -f "Xvnc" 2>/dev/null || true
 sudo pkill -9 -f "websockify" 2>/dev/null || true
-sudo pkill -9 -f "awesome" 2>/dev/null || true
+sudo pkill -x bspwm 2>/dev/null || true
+sudo pkill -x sxhkd 2>/dev/null || true
 sudo pkill -9 -f "pulseaudio" 2>/dev/null || true
 sudo pkill -9 -f "ffmpeg" 2>/dev/null || true
 sleep 0.3
@@ -162,8 +167,8 @@ sleep 0.3
 # 3. Export environment variables and initialize global D-Bus user session bus
 export DISPLAY=:1
 export XDG_CONFIG_DIRS=/etc/xdg
-export XDG_CURRENT_DESKTOP=Awesome
-export DESKTOP_SESSION=awesome
+export XDG_CURRENT_DESKTOP=bspwm
+export DESKTOP_SESSION=bspwm
 eval $(dbus-launch --sh-syntax)
 
 # 4. Start PulseAudio virtual audio server
@@ -183,9 +188,8 @@ pactl set-default-sink DummyOutput > /dev/null 2>&1 || true
 Xtigervnc :1 -geometry 1280x800 -depth 24 -rfbport 5900 -SecurityTypes None -noreset -pn > /dev/null 2>&1 &
 sleep 0.5
 
-# 7. Start Awesome Window Manager
-awesome > /dev/null 2>&1 &
-sleep 0.5
+# 7. Start the tiling desktop
+bash /app/configure-sandbox-desktop.sh &
 
 # 8. Start noVNC websockify bridge on port 6080
 websockify --web /usr/share/novnc 6080 localhost:5900 > /dev/null 2>&1 &

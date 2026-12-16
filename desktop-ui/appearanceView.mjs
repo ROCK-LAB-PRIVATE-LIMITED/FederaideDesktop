@@ -11,6 +11,10 @@ const appearanceNumbers = {
     feather_top: { label: 'mobile_appearance_feather_top', min: -512, max: 96, step: 1, default: 0 },
     feather_bottom: { label: 'mobile_appearance_feather_bottom', min: -512, max: 96, step: 1, default: 0 },
 };
+const appearanceSideMargins = [
+    { key: 'chat', panel: 'chat-container', initial: 6 },
+    { key: 'composer', panel: 'input-dock', initial: 8 },
+];
 
 export const appearanceMarkup = () => `
     <div id="appearance-modal" class="modal-overlay">
@@ -39,6 +43,11 @@ export const appearanceMarkup = () => `
                             ${htmlText(field.label)}
                             <input id="appearance-${key}" type="number" inputmode="${field.min < 0 ? 'text' : field.step < 1 ? 'decimal' : 'numeric'}"
                                 min="${field.min}" max="${field.max}" step="${field.step}" class="form-control">
+                        </label>`).join('')}
+                    ${appearanceSideMargins.map(({ key, initial }) => `
+                        <label class="appearance-radius" for="appearance-${key}-margin">
+                            <span>${htmlText('mobile_appearance_' + key + '_side_margin')} · <output id="appearance-${key}-margin-value" for="appearance-${key}-margin">${initial}%</output></span>
+                            <input id="appearance-${key}-margin" type="range" min="0" max="30" step="1" value="${initial}">
                         </label>`).join('')}
                     <label for="appearance-online">${htmlText('mobile_appearance_find_font')}</label>
                     <input id="appearance-online" class="form-control" type="search" autocomplete="off" placeholder="${htmlText('mobile_appearance_font_query')}">
@@ -143,6 +152,29 @@ export const appearanceView = () => String.raw`
         const appearanceText = ${scriptTextMap('mobile_appearance_')};
         const appearanceFields = ['header', 'body', 'code'];
         const appearanceNumberFields = ${JSON.stringify(appearanceNumbers)};
+        for (const { key, panel, initial } of ${JSON.stringify(appearanceSideMargins)}) {
+            const storage = 'federaide-side-margin-' + key;
+            const target = document.getElementById(panel);
+            const slider = document.getElementById('appearance-' + key + '-margin');
+            const output = document.getElementById('appearance-' + key + '-margin-value');
+            let inset = initial;
+            try {
+                const raw = localStorage.getItem(storage) ?? localStorage.getItem('federaide-desktop-side-margin-' + panel);
+                if (raw !== null && /^\d+$/.test(raw) && Number(raw) <= 30) inset = Number(raw);
+            } catch (_) {}
+            slider.value = String(inset);
+            const apply = () => {
+                const value = slider.value + '%';
+                output.textContent = value;
+                target.style.paddingInline = value;
+            };
+            slider.oninput = () => {
+                apply();
+                try { localStorage.setItem(storage, slider.value); } catch (_) {}
+            };
+            if (key === 'chat') target.style.scrollbarGutter = 'stable both-edges';
+            apply();
+        }
         const appearanceNumberStorage = (key, field) => field.storage || 'federaide-appearance-' + key;
         const appearanceDefaultFonts = { header: 'Michroma', body: 'Space Grotesk', code: 'Space Mono' };
         const appearanceFontVariables = ['--font-display', '--font-sans', '--font-mono'];

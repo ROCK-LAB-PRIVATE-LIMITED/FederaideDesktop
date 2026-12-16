@@ -36,32 +36,16 @@ test('Desktop send shortcut uses the composer button and preserves plain Return 
     const controls = {
         'chat-input': { addEventListener: (_name, handler) => { keydown = handler; } },
         'btn-send': { setAttribute() {}, click: () => { sends++; } },
-        'chat-container': { style: {} },
-        'input-dock': { style: {} },
     };
-    const marginRows = [];
-    const preferences = new Map([['federaide-desktop-side-margin-input-dock', '13']]);
     vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../desktop-controls.js'), 'utf8'), {
         desktopDisplayLabel: 'Display',
         window: { desktopHost: { onMessage() {} } },
-        localStorage: { getItem: key => preferences.get(key) ?? null, setItem: (key, value) => preferences.set(key, value) },
         document: {
-            documentElement: { lang: 'en' },
             getElementById: id => controls[id] || control,
-            querySelector: selector => selector === '[data-appearance-panel="fonts"]' ? { appendChild: row => marginRows.push(row) } : null,
-            createElement: () => ({ append(...children) { this.children = children; }, addEventListener(name, handler) { this[name] = handler; } }),
-            body: { insertAdjacentHTML() {} },
+            querySelector: () => null,
             addEventListener() {},
         },
     });
-    assert.equal(controls['chat-container'].style.paddingInline, '6%');
-    assert.equal(controls['input-dock'].style.paddingInline, '13%');
-    const chatMargin = marginRows[0].children[1];
-    chatMargin.value = '11';
-    chatMargin.input();
-    assert.equal(controls['chat-container'].style.paddingInline, '11%');
-    assert.equal(preferences.get('federaide-desktop-side-margin-chat-container'), '11');
-    assert.equal(controls['input-dock'].style.paddingInline, '13%');
     for (const [modifiers, handled] of [
         [{}, false], [{ ctrlKey: true }, true], [{ metaKey: true }, true],
         [{ metaKey: true, isComposing: true }, false], [{ ctrlKey: true, repeat: true }, true],

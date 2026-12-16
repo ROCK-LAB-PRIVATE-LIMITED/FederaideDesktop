@@ -90,7 +90,7 @@ const guestProcess = (args, stdio = ['pipe', 'pipe', 'pipe']) =>
 async function configureSandboxDesktop() {
     await guestOutput({ guest: guestProcess, container }, ['bash', '-s'], {
         input: fs.createReadStream(path.join(__dirname, 'assets', 'configure-sandbox-desktop.sh')),
-        signal: AbortSignal.timeout(22000),
+        signal: AbortSignal.timeout(300000),
     });
 }
 
