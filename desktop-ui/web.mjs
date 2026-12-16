@@ -5222,6 +5222,42 @@ export const createClientHTML = (nativeApplicationVersion) => `
 })();
 
 (() => {
+    const marginPanel = document.querySelector('[data-appearance-panel="fonts"]');
+    if (marginPanel) {
+        document.getElementById('chat-container').style.scrollbarGutter = 'stable both-edges';
+        const language = document.documentElement.lang;
+        const labels = {
+            en: ['Chat side margins', 'Composer side margins'],
+            bn: ['চ্যাটের পাশের মার্জিন', 'বার্তা লেখার বক্সের পাশের মার্জিন'],
+            hi: ['चैट के किनारों का मार्जिन', 'संदेश बॉक्स के किनारों का मार्जिन'],
+        }[language] || ['Chat side margins', 'Composer side margins'];
+        for (const [index, id, initial] of [[0, 'chat-container', 6], [1, 'input-dock', 8]]) {
+            const key = 'federaide-desktop-side-margin-' + id;
+            const saved = localStorage.getItem(key);
+            const panel = document.getElementById(id);
+            const label = document.createElement('label');
+            label.className = 'appearance-radius';
+            const caption = document.createElement('span');
+            const slider = document.createElement('input');
+            slider.type = 'range';
+            slider.min = '0';
+            slider.max = '30';
+            slider.step = '1';
+            slider.value = saved !== null && Number.isFinite(Number(saved)) ? saved : String(initial);
+            const apply = () => {
+                caption.textContent = labels[index] + ' · ' + slider.value + '%';
+                panel.style.paddingInline = slider.value + '%';
+            };
+            slider.addEventListener('input', () => {
+                apply();
+                localStorage.setItem(key, slider.value);
+            });
+            label.append(caption, slider);
+            marginPanel.appendChild(label);
+            apply();
+        }
+    }
+
     const displayButton = document.getElementById('btn-header-termux');
     const requestDisplay = () => window.ReactNativeWebView.postMessage(JSON.stringify({ type: '_desktop_display' }));
     displayButton.title = desktopDisplayLabel;
