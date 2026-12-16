@@ -30,12 +30,10 @@ function external(url) {
     } catch (_) {}
 }
 
-function blockNavigation(window, allowFrame = () => false) {
+function blockNavigation(window) {
     window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     window.webContents.on('will-navigate', event => event.preventDefault());
-    window.webContents.on('will-frame-navigate', event => {
-        if (!allowFrame(event)) event.preventDefault();
-    });
+    window.webContents.on('will-frame-navigate', event => event.preventDefault());
 }
 
 function formField(field) {
@@ -108,12 +106,10 @@ async function attachDesktop(window, sandbox) {
         const html = request.url === startupURL ? startupHTML.replace('</main>', '<p id="desktop-startup-status" role="status"></p></main>') :
             request.url === chatURL && password ? createClientHTML(app.getVersion()) :
             request.url === formURL ? form?.html : request.url === voiceURL && voicePanel.html;
-        const framePolicy = request.url === chatURL ? 'http://127.0.0.1:6080' : "'none'";
-        return html ? new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Content-Security-Policy': "frame-ancestors 'none'; frame-src " + framePolicy } }) :
+        return html ? new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Content-Security-Policy': "frame-ancestors 'none'" } }) :
             new Response(null, { status: 404 });
     });
-    blockNavigation(window, event => event.isMainFrame === false && event.url === displayURL &&
-        window.webContents.getURL() === chatURL);
+    blockNavigation(window);
     window.webContents.on('did-finish-load', () => {
         if (window.webContents.getURL() !== chatURL || !password) return;
         watchDisplay();
@@ -430,9 +426,7 @@ async function attachDesktop(window, sandbox) {
         if (!password || !message || typeof message !== 'object') return;
         switch (message.type) {
             case '_open_url': return external(message.url);
-            case '_desktop_display':
-                if (message.popOut === true || (displayWindow && !displayWindow.isDestroyed())) return openDisplay();
-                return showInlineDisplay();
+            case '_desktop_display': return openDisplay();
             case '_embedding_key_form': return embeddingKey();
             case '_managed_secrets_open': return manageSecrets();
             case '_ide_git_remote_form': return gitRemote(message);
@@ -652,24 +646,18 @@ async function attachDesktop(window, sandbox) {
         }
     });
 
-    function showInlineDisplay() {
-        if (backendReady && (!displayWindow || displayWindow.isDestroyed())) {
-            send({ type: 'desktop:show-display', url: displayURL });
-        }
-    }
-
     function watchDisplay() {
         if (displayWatcher || !sandbox.guest) return;
         const child = sandbox.guest(['-e', 'DISPLAY=:1', sandbox.container, 'stdbuf', '-oL', 'xprop', '-spy', '-root', '_NET_CLIENT_LIST'],
             ['ignore', 'pipe', 'ignore']);
         displayWatcher = child;
         const changes = createInterface({ input: child.stdout });
-        let hasWindow = false;
+        let windows = new Set();
         changes.on('line', line => {
             if (!line.startsWith('_NET_CLIENT_LIST')) return;
-            const next = /\b0x0*[1-9a-f][0-9a-f]*\b/i.test(line);
-            if (next && !hasWindow) showInlineDisplay();
-            hasWindow = next;
+            const next = line.match(/\b0x0*[1-9a-f][0-9a-f]*\b/gi) || [];
+            if (next.some(id => !windows.has(id))) openDisplay(false);
+            windows = new Set(next);
         });
         child.once('error', () => changes.close());
         child.once('close', () => {
@@ -678,20 +666,31 @@ async function attachDesktop(window, sandbox) {
         });
     }
 
-    function openDisplay() {
+    function openDisplay(focusExisting = true) {
         if (!backendReady || window.isDestroyed()) return;
-        if (displayWindow && !displayWindow.isDestroyed()) return displayWindow.focus();
+        if (displayWindow && !displayWindow.isDestroyed()) {
+            if (focusExisting) displayWindow.focus();
+            return;
+        }
         displayWindow = new BrowserWindow({
             parent: window, width: 1024, height: 768, title: t('mobile_lite_tool_display'), autoHideMenuBar: true,
             webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false },
         });
         blockNavigation(displayWindow);
-        void displayWindow.loadURL(displayURL).catch(() => errorNotice());
+        const viewer = displayWindow;
+        void viewer.loadURL(displayURL).catch(() => {
+            if (!viewer.isDestroyed()) {
+                viewer.close();
+                errorNotice();
+            }
+        });
     }
 
     return {
         startupURL,
         displayLabel: t('mobile_lite_tool_display'),
+        terminalLabel: t('mobile_lite_terminal'),
+        openTerminal: () => send({ type: 'desktop:show-terminal' }),
         workspaceLabel: t('mobile_workspace_directory'),
         workspaceLocation: () => latestStatus?.workspace,
         openDisplay,

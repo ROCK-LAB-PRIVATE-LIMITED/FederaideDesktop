@@ -5,6 +5,7 @@ const path = require('node:path');
 const fs = require('node:fs');
 const os = require('node:os');
 const { attachDesktop, scheme } = require('./desktop-host');
+const { guestOutput } = require('./desktop-whisper');
 const { autoUpdater } = require('electron-updater');
 
 const container = 'federaide-lite-sandbox';
@@ -85,6 +86,13 @@ function getResourceAsset(subpath) {
 const docker = (...args) => runLimactlAsync(['shell', 'federaide', 'docker', ...args]);
 const guestProcess = (args, stdio = ['pipe', 'pipe', 'pipe']) =>
     spawn(getLimactlPath(), ['shell', 'federaide', 'docker', 'exec', ...args], { stdio });
+
+async function configureSandboxDesktop() {
+    await guestOutput({ guest: guestProcess, container }, ['bash', '-s'], {
+        input: fs.createReadStream(path.join(__dirname, 'assets', 'configure-sandbox-desktop.sh')),
+        signal: AbortSignal.timeout(22000),
+    });
+}
 
 async function installGuestBinary(binary, destination) {
     const install = guestProcess(['-i', '-u', 'root', container, 'sh', '-ec',
@@ -208,6 +216,7 @@ async function startSandbox(broadcastStatus) {
     }
     sandboxStarted = true;
     if (quitting) return;
+    void configureSandboxDesktop().catch(error => console.warn('Could not apply sandbox desktop defaults:', error.message));
     broadcastStatus('Starting Fedlite…');
     const guestArch = await docker('exec', container, 'uname', '-m');
     const arch = { aarch64: 'arm64', x86_64: 'amd64' }[guestArch];
@@ -219,7 +228,7 @@ async function startSandbox(broadcastStatus) {
     const cache = '/home/federate/.cache/federaide-desktop';
     await docker('exec', container, 'mkdir', '-p', cache);
     await docker('exec', container, 'chmod', '700', cache);
-    return guestProcess(['-i', '-e', 'CACHE_DIR=' + cache, '-e', 'FEDLITE_WORKSPACES_DIR=/workspace', '-e', 'TZ=' + Intl.DateTimeFormat().resolvedOptions().timeZone, container, '/usr/local/bin/federaide-bridge']);
+    return guestProcess(['-i', '-e', 'DISPLAY=:1', '-e', 'CACHE_DIR=' + cache, '-e', 'FEDLITE_WORKSPACES_DIR=/workspace', '-e', 'TZ=' + Intl.DateTimeFormat().resolvedOptions().timeZone, container, '/usr/local/bin/federaide-bridge']);
 }
 
 if (!app.requestSingleInstanceLock()) app.quit();
@@ -243,6 +252,7 @@ else {
                 { role: 'zoomIn' }, { role: 'zoomOut' }, { role: 'resetZoom' }, { role: 'togglefullscreen' },
                 { type: 'separator' },
                 { label: desktop.displayLabel, click: () => desktop.openDisplay() },
+                { label: desktop.terminalLabel, click: () => desktop.openTerminal() },
                 { label: desktop.workspaceLabel, click: () => shell.openPath(workspaceOnHost(desktop.workspaceLocation())) },
             ] },
         ]));

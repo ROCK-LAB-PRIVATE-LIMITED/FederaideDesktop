@@ -6,6 +6,7 @@ const { test } = require('node:test');
 
 test('desktop restores chats and protects keyring and managed-secret forms from the chat renderer', async () => {
     let modal;
+    let viewer;
     let protocolHandler;
     const replies = [];
     class Window extends EventEmitter {
@@ -20,8 +21,10 @@ test('desktop restores chats and protects keyring and managed-secret forms from 
                 send: (_channel, message) => replies.push(message),
             });
             if (options?.modal) modal = this;
+            if (options?.parent && !options.modal && !options.webPreferences?.preload) viewer = this;
         }
         isDestroyed() { return !!this.destroyed; }
+        focus() { this.focused = true; }
         async loadURL(url) {
             this.mainFrame.url = url;
             this.webContents.emit('did-finish-load');
@@ -93,16 +96,19 @@ test('desktop restores chats and protects keyring and managed-secret forms from 
     assert.ok(replies.some(message => message.type === 'message_block' && message.content === 'restored'));
     assert.ok(!JSON.stringify(replies).includes('test-password'));
 
-    const displayMessages = () => replies.filter(message => message.type === 'desktop:show-display');
     displayProcess.stdout.write('_NET_CLIENT_LIST(WINDOW): window id # \n');
-    assert.equal(displayMessages().length, 0);
+    assert.equal(viewer, undefined);
     displayProcess.stdout.write('_NET_CLIENT_LIST(WINDOW): window id # 0x0200004\n');
+    assert.match(viewer.mainFrame.url, /^http:\/\/127\.0\.0\.1:6080\/vnc\.html\?/);
+    const firstViewer = viewer;
     displayProcess.stdout.write('_NET_CLIENT_LIST(WINDOW): window id # 0x0200004, 0x0400012\n');
-    assert.equal(displayMessages().length, 1);
-    assert.match(displayMessages()[0].url, /^http:\/\/127\.0\.0\.1:6080\/vnc\.html\?/);
+    assert.equal(viewer, firstViewer);
+    assert.equal(viewer.focused, undefined);
     ipcMain.emit('desktop:web-message', chatSender, JSON.stringify({ type: '_desktop_display', url: 'https://invalid.example' }));
-    assert.equal(displayMessages().length, 2);
-    assert.equal(displayMessages()[1].url, displayMessages()[0].url);
+    assert.equal(viewer.focused, true);
+    assert.equal(viewer, firstViewer);
+    app.openTerminal();
+    assert.ok(replies.some(message => message.type === 'desktop:show-terminal'));
 
     const requestLine = once(child.stdin, 'data');
     ipcMain.emit('desktop:web-message', chatSender, JSON.stringify({ action: 'get_status', password: 'untrusted' }));

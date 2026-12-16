@@ -18,7 +18,7 @@ test('the staged Mobile renderer compiles for Electron in all supported language
         assert.ok(html.includes('window.desktopHost.onMessage'));
         assert.ok(html.includes('window.__receiveFromBridge'));
         assert.ok(html.includes('id="mobile-ide"'));
-        assert.ok(html.includes('id="desktop-display"'));
+        assert.ok(html.includes('desktop:show-terminal'));
         assert.ok(html.includes('Meta+Enter Control+Enter'));
         assert.ok(html.includes('1.4.6'));
         const scripts = [...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi)];
@@ -38,7 +38,7 @@ test('Desktop send shortcut uses the composer button and preserves plain Return 
         'btn-send': { setAttribute() {}, click: () => { sends++; } },
     };
     vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../desktop-controls.js'), 'utf8'), {
-        desktopControlLabels: { display: 'Display', close: 'Close', expand: 'Expand' },
+        desktopDisplayLabel: 'Display',
         window: { desktopHost: { onMessage() {} } },
         document: {
             getElementById: id => controls[id] || control,

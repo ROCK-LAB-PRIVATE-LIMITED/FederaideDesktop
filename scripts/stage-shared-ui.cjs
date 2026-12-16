@@ -50,7 +50,7 @@ template = template.replace(declaration, 'export const createClientHTML = (nativ
 const media = fs.readFileSync(path.resolve(__dirname, '../desktop-media.js'), 'utf8');
 const controls = fs.readFileSync(path.resolve(__dirname, '../desktop-controls.js'), 'utf8');
 const desktopScript = media + '\n' + controls + '\nwindow.desktopHost.onMessage(event => { if (!event.type.startsWith("desktop:")) window.__receiveFromBridge(event); });';
-const desktopLabels = 'const desktopControlLabels = { display: ${scriptText("mobile_lite_tool_display")}, close: ${scriptText("mobile_close")}, expand: ${scriptText("mobile_lite_terminal_expand")} };\n';
+const desktopLabels = 'const desktopDisplayLabel = ${scriptText("mobile_lite_tool_display")};\n';
 template = template.replace('</body>', () => '<script>' + desktopLabels + desktopScript.replace(/[\\`$]/g, '\\$&') + '</script></body>');
 const imports = [
     "import { htmlText, scriptText, uiLanguage } from './uiText';",
