@@ -88,8 +88,10 @@ const guestProcess = (args, stdio = ['pipe', 'pipe', 'pipe']) =>
     spawn(getLimactlPath(), ['shell', 'federaide', 'docker', 'exec', ...args], { stdio });
 
 async function configureSandboxDesktop() {
-    await guestOutput({ guest: guestProcess, container }, ['bash', '-s'], {
-        input: fs.createReadStream(path.join(__dirname, 'assets', 'configure-sandbox-desktop.sh')),
+    const config = '/app/configure-sandbox-desktop.sh';
+    await installGuestBinary(path.join(__dirname, 'assets', 'configure-sandbox-desktop.sh'), config);
+    await installGuestBinary(path.join(__dirname, 'assets', 'sandbox-entrypoint.sh'), '/entrypoint.sh');
+    await guestOutput({ guest: guestProcess, container }, ['bash', config], {
         signal: AbortSignal.timeout(300000),
     });
 }
@@ -216,7 +218,9 @@ async function startSandbox(broadcastStatus) {
     }
     sandboxStarted = true;
     if (quitting) return;
-    void configureSandboxDesktop().catch(error => console.warn('Could not apply sandbox desktop defaults:', error.message));
+    broadcastStatus('Preparing the sandbox desktop…');
+    await configureSandboxDesktop().catch(error => console.warn('Could not initialize the sandbox desktop:', error.message));
+    if (quitting) return;
     broadcastStatus('Starting Fedlite…');
     const guestArch = await docker('exec', container, 'uname', '-m');
     const arch = { aarch64: 'arm64', x86_64: 'amd64' }[guestArch];

@@ -9,11 +9,12 @@ flock 9
 exec >>"$config_dir/session.log" 2>&1
 
 if ! command -v bspwm >/dev/null || ! command -v sxhkd >/dev/null ||
+    ! command -v polybar >/dev/null || ! command -v rofi >/dev/null ||
     ! command -v feh >/dev/null || ! command -v rsvg-convert >/dev/null ||
     ! command -v xterm >/dev/null; then
     sudo -n apt-get -o Acquire::Retries=2 update
     sudo -n env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-        bspwm sxhkd feh librsvg2-bin xterm
+        bspwm sxhkd polybar rofi feh librsvg2-bin xterm
 fi
 
 cat > "$config_dir/bspwmrc" <<'BSPWM'
@@ -39,6 +40,8 @@ super + q
 super + f
     bspc node -t '~fullscreen'
 super + space
+    rofi -modi drun,run -show drun
+super + shift + space
     bspc node -t '~floating'
 super + {Left,Down,Up,Right}
     bspc node -f {west,south,north,east}
@@ -49,6 +52,50 @@ super + {1-5}
 super + shift + {1-5}
     bspc node -d '^{1-5}'
 SXHKD
+
+cat > "$config_dir/polybar.ini" <<'POLYBAR'
+[bar/federaide]
+width = 100%
+height = 29
+background = #ef161e32
+foreground = #e6edf9
+font-0 = DejaVu Sans:size=10;2
+padding-left = 2
+padding-right = 2
+module-margin = 1
+modules-left = launcher workspaces
+modules-right = clock
+cursor-click = pointer
+override-redirect = false
+
+[module/launcher]
+type = custom/text
+content = Apps
+content-foreground = #b9d2fb
+click-left = rofi -modi drun,run -show drun
+
+[module/workspaces]
+type = internal/bspwm
+format = <label-state>
+label-focused = %name%
+label-focused-background = #384972
+label-focused-padding = 1
+label-occupied = %name%
+label-occupied-padding = 1
+label-empty = %name%
+label-empty-foreground = #8895b0
+label-empty-padding = 1
+label-urgent = %name%
+label-urgent-foreground = #ffafbf
+label-urgent-padding = 1
+
+[module/clock]
+type = internal/date
+interval = 1
+date = %a %d %b
+time = %H:%M
+label = %date%  %time%
+POLYBAR
 
 rsvg-convert --output "$config_dir/wallpaper.png" <<'WALLPAPER'
 <svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1200" viewBox="0 0 1920 1200">
@@ -78,7 +125,7 @@ done
 if ! bspc query -M >/dev/null 2>&1; then
     # A previously installed sandbox starts Awesome from its old entrypoint.
     if pgrep -u "$(id -u)" -x awesome >/dev/null; then
-        pkill -TERM -u "$(id -u)" -x awesome
+        pkill -TERM -u "$(id -u)" -x awesome || true
         for attempt in {1..30}; do
             if ! pgrep -u "$(id -u)" -x awesome >/dev/null; then break; fi
             sleep .1
@@ -90,9 +137,6 @@ if ! bspc query -M >/dev/null 2>&1; then
         if bspc query -M >/dev/null 2>&1; then break; fi
         if ! kill -0 "$wm_pid" 2>/dev/null || [[ "$attempt" == 30 ]]; then
             kill "$wm_pid" 2>/dev/null || true
-            if command -v awesome >/dev/null; then
-                nohup awesome </dev/null >>"$config_dir/awesome.log" 2>&1 9>&- &
-            fi
             exit 1
         fi
         sleep .2
@@ -102,4 +146,19 @@ fi
 if ! pgrep -u "$(id -u)" -x sxhkd >/dev/null; then
     nohup sxhkd -c "$config_dir/sxhkdrc" </dev/null >>"$config_dir/sxhkd.log" 2>&1 9>&- &
 fi
+if ! pgrep -u "$(id -u)" -x polybar >/dev/null; then
+    nohup polybar -c "$config_dir/polybar.ini" federaide </dev/null >>"$config_dir/polybar.log" 2>&1 9>&- &
+fi
 feh --no-fehbg --bg-fill "$config_dir/wallpaper.png"
+
+# Only remove the old window manager once bspwm is serving this X session.
+legacy_packages=()
+for package in awesome awesome-extra; do
+    status=$(dpkg-query -W -f='${db:Status-Status}' "$package" 2>/dev/null || true)
+    if [[ "$status" == installed || "$status" == config-files ]]; then
+        legacy_packages+=("$package")
+    fi
+done
+if ((${#legacy_packages[@]})); then
+    sudo -n env DEBIAN_FRONTEND=noninteractive apt-get purge -y "${legacy_packages[@]}"
+fi
