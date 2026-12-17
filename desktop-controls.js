@@ -17,6 +17,28 @@
     });
 
     const composer = document.getElementById('chat-input');
+    const dropZone = document.getElementById('input-capsule-dropzone');
+    const isFileDrag = event => Array.from(event.dataTransfer?.types || []).includes('Files');
+    for (const type of ['dragenter', 'dragover']) {
+        document.addEventListener(type, event => {
+            if (!isFileDrag(event)) return;
+            event.preventDefault();
+            event.dataTransfer.dropEffect = 'copy';
+            dropZone.classList.add('drag-over');
+        });
+    }
+    document.addEventListener('dragleave', event => {
+        if (!event.relatedTarget) dropZone.classList.remove('drag-over');
+    });
+    document.addEventListener('drop', event => {
+        dropZone.classList.remove('drag-over');
+        const files = event.dataTransfer?.files;
+        if (!files?.length && !isFileDrag(event)) return;
+        event.preventDefault();
+        if (!files?.length) return;
+        handleSelectedFiles(files);
+        composer.focus();
+    });
     const send = document.getElementById('btn-send');
     send.setAttribute('aria-keyshortcuts', 'Meta+Enter Control+Enter');
     composer.addEventListener('keydown', event => {

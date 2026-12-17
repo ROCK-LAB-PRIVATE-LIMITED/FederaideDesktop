@@ -17,6 +17,7 @@ const chatURL = origin + '/chat';
 const startupURL = origin + '/startup';
 const formURL = scheme + '://secure/form';
 const displayURL = 'http://127.0.0.1:6080/vnc.html?autoconnect=true&resize=scale';
+const youtubeEmbed = /^https:\/\/www\.youtube-nocookie\.com\/embed\/[A-Za-z0-9_-]{11}(?:\?|$)/;
 const isSameFrame = (event, window, url) => !window.isDestroyed() && event.sender === window.webContents &&
     event.senderFrame === window.webContents.mainFrame && event.senderFrame?.url === url;
 const escape = value => String(value ?? '').replace(/[&<>"']/g, ch => ({
@@ -30,10 +31,23 @@ function external(url) {
     } catch (_) {}
 }
 
-function blockNavigation(window) {
-    window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+function blockNavigation(window, allowYouTube = false) {
+    window.webContents.setWindowOpenHandler(({ url, referrer }) => {
+        if (allowYouTube && youtubeEmbed.test(referrer?.url) && /^https:\/\//i.test(url)) external(url);
+        return { action: 'deny' };
+    });
     window.webContents.on('will-navigate', event => event.preventDefault());
-    window.webContents.on('will-frame-navigate', event => event.preventDefault());
+    const guardFrame = event => {
+        if (allowYouTube && event.isMainFrame === false && window.webContents.getURL() === chatURL) {
+            if (youtubeEmbed.test(event.url)) return;
+            for (let parent = event.frame?.parent; parent && parent !== window.webContents.mainFrame; parent = parent.parent) {
+                if (youtubeEmbed.test(parent.url) && /^https:\/\//i.test(event.url)) return;
+            }
+        }
+        event.preventDefault();
+    };
+    window.webContents.on('will-frame-navigate', guardFrame);
+    if (allowYouTube) window.webContents.on('will-redirect', guardFrame);
 }
 
 function formField(field) {
@@ -109,7 +123,18 @@ async function attachDesktop(window, sandbox) {
         return html ? new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Content-Security-Policy': "frame-ancestors 'none'" } }) :
             new Response(null, { status: 404 });
     });
-    blockNavigation(window);
+    blockNavigation(window, true);
+    session.defaultSession.webRequest.onBeforeSendHeaders({ urls: ['https://www.youtube-nocookie.com/embed/*'] }, (details, complete) => {
+        const { requestHeaders } = details;
+        if (!window.isDestroyed() && details.webContentsId === window.webContents.id && details.resourceType === 'subFrame' &&
+            window.webContents.getURL() === chatURL && youtubeEmbed.test(details.url)) {
+            for (const name of Object.keys(requestHeaders)) {
+                if (name.toLowerCase() === 'referer') delete requestHeaders[name];
+            }
+            requestHeaders.Referer = 'https://com.federaide.desktop/';
+        }
+        complete({ requestHeaders });
+    });
     window.webContents.on('did-finish-load', () => {
         if (window.webContents.getURL() !== chatURL || !password) return;
         watchDisplay();
@@ -409,11 +434,7 @@ async function attachDesktop(window, sandbox) {
     async function mode() {
         const status = (await call({ action: 'get_status' }))?.status;
         if (!status) return;
-        const answer = await dialog.showMessageBox(window, {
-            type: 'warning', message: t('mobile_lite_authorize_full_auto'),
-            buttons: [t('mobile_close'), t('mobile_lite_mode_full_auto')], cancelId: 0, defaultId: 0,
-        });
-        if (answer.response === 1) write({ action: 'set_mode', mode: 'EXECUTE', operation: 'device_authorized',
+        write({ action: 'set_mode', mode: 'EXECUTE', operation: 'device_authorized',
             path: status.team, session_id: status.session_id, text: status.mode });
     }
 
@@ -481,7 +502,7 @@ async function attachDesktop(window, sandbox) {
     }
 
     ipcMain.on('desktop:web-message', (event, raw) => {
-        if (!isSameFrame(event, window, chatURL) || typeof raw !== 'string' || raw.length > 22 * 1024 * 1024) return;
+        if (!isSameFrame(event, window, chatURL) || typeof raw !== 'string' || raw.length > 24 * 1024 * 1024) return;
         let message;
         try { message = JSON.parse(raw); } catch (_) { return; }
         if (message && typeof message === 'object') void renderMessage(message).catch(() => errorNotice());

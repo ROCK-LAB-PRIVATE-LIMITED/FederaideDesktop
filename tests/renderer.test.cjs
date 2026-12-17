@@ -32,18 +32,24 @@ test('the staged Mobile renderer compiles for Electron in all supported language
 test('Desktop send shortcut uses the composer button and preserves plain Return and IME input', () => {
     let keydown;
     let sends = 0;
+    let focused = false;
+    let attached;
+    const handlers = {};
+    const dragStyles = new Set();
     const control = { setAttribute() {}, querySelector: () => ({}), addEventListener() {} };
     const controls = {
-        'chat-input': { addEventListener: (_name, handler) => { keydown = handler; } },
+        'chat-input': { addEventListener: (_name, handler) => { keydown = handler; }, focus() { focused = true; } },
         'btn-send': { setAttribute() {}, click: () => { sends++; } },
+        'input-capsule-dropzone': { classList: { add: name => dragStyles.add(name), remove: name => dragStyles.delete(name) } },
     };
     vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../desktop-controls.js'), 'utf8'), {
         desktopDisplayLabel: 'Display',
+        handleSelectedFiles: files => { attached = files; },
         window: { desktopHost: { onMessage() {} } },
         document: {
             getElementById: id => controls[id] || control,
             querySelector: () => null,
-            addEventListener() {},
+            addEventListener(type, handler) { handlers[type] = handler; },
         },
     });
     for (const [modifiers, handled] of [
@@ -55,4 +61,16 @@ test('Desktop send shortcut uses the composer button and preserves plain Return 
         assert.equal(prevented, handled);
     }
     assert.equal(sends, 2);
+    const dataTransfer = { types: ['Files'], files: [{ name: 'notes.txt' }] };
+    let prevented = 0;
+    const drag = { dataTransfer, preventDefault() { prevented++; } };
+    handlers.dragover(drag);
+    assert.equal(dataTransfer.dropEffect, 'copy');
+    assert.ok(dragStyles.has('drag-over'));
+    handlers.drop(drag);
+    assert.equal(prevented, 2);
+    assert.equal(attached, dataTransfer.files);
+    assert.equal(dragStyles.size, 0);
+    assert.equal(focused, true);
+    handlers.drop({ dataTransfer: { types: ['text/plain'], files: [] }, preventDefault: assert.fail });
 });

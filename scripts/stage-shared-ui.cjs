@@ -39,14 +39,14 @@ function rewriteImports(source) {
 }
 
 const app = read('App.js');
-const declaration = 'const createClientHTML = () => `';
-const start = app.indexOf(declaration);
+const declaration = /^const createClientHTML = .* => `$/m;
+const start = app.search(declaration);
 const end = app.indexOf('\nfunction NativeModalMotion(', start);
 if (start < 0 || end < 0) throw new Error('Mobile renderer boundaries changed');
 
 let template = app.slice(start, end).trimEnd();
 if (!template.endsWith('`;')) throw new Error('Unexpected Mobile renderer template');
-template = template.replace(declaration, 'export const createClientHTML = (nativeApplicationVersion) => `');
+template = template.replace(declaration, "export const createClientHTML = (nativeApplicationVersion, webViewToken = '', enableYouTube = true) => `");
 const media = fs.readFileSync(path.resolve(__dirname, '../desktop-media.js'), 'utf8');
 const controls = fs.readFileSync(path.resolve(__dirname, '../desktop-controls.js'), 'utf8');
 const desktopScript = media + '\n' + controls + '\nwindow.desktopHost.onMessage(event => { if (!event.type.startsWith("desktop:")) window.__receiveFromBridge(event); });';

@@ -8,6 +8,7 @@ test('desktop restores chats and protects keyring and managed-secret forms from 
     let modal;
     let viewer;
     let protocolHandler;
+    let beforeSendHeaders;
     const replies = [];
     class Window extends EventEmitter {
         constructor(options) {
@@ -15,6 +16,7 @@ test('desktop restores chats and protects keyring and managed-secret forms from 
             this.webContents = new EventEmitter();
             this.mainFrame = { parent: null };
             Object.assign(this.webContents, {
+                id: options?.parent ? 2 : 1,
                 setWindowOpenHandler() {},
                 getURL: () => this.mainFrame.url,
                 mainFrame: this.mainFrame,
@@ -40,7 +42,10 @@ test('desktop restores chats and protects keyring and managed-secret forms from 
         BrowserWindow: Window,
         ipcMain,
         protocol: { handle: (_scheme, handler) => { protocolHandler = handler; } },
-        session: { defaultSession: { setPermissionCheckHandler() {}, setPermissionRequestHandler() {} } },
+        session: { defaultSession: {
+            setPermissionCheckHandler() {}, setPermissionRequestHandler() {},
+            webRequest: { onBeforeSendHeaders: (_filter, handler) => { beforeSendHeaders = handler; } },
+        } },
     };
     const previousLoad = Module._load;
     let attachDesktop;
@@ -95,6 +100,36 @@ test('desktop restores chats and protects keyring and managed-secret forms from 
     assert.equal(window.mainFrame.url, 'federaide://app/chat');
     assert.ok(replies.some(message => message.type === 'message_block' && message.content === 'restored'));
     assert.ok(!JSON.stringify(replies).includes('test-password'));
+
+    const youtubeURL = 'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?playsinline=1';
+    const blocked = (url, isMainFrame) => {
+        let prevented = false;
+        window.webContents.emit('will-frame-navigate', { url, isMainFrame, preventDefault: () => { prevented = true; } });
+        return prevented;
+    };
+    assert.equal(blocked(youtubeURL, false), false);
+    assert.equal(blocked(youtubeURL, true), true);
+    assert.equal(blocked('https://www.youtube.com/watch?v=dQw4w9WgXcQ', false), true);
+    const headers = (webContentsId, resourceType) => {
+        let result;
+        beforeSendHeaders({ url: youtubeURL, webContentsId, resourceType, requestHeaders: {} }, response => { result = response.requestHeaders; });
+        return result;
+    };
+    assert.deepEqual(headers(window.webContents.id, 'subFrame'), { Referer: 'https://com.federaide.desktop/' });
+    assert.deepEqual(headers(window.webContents.id, 'mainFrame'), {});
+    assert.deepEqual(headers(2, 'subFrame'), {});
+
+    const statusRequestLine = once(child.stdin, 'data');
+    ipcMain.emit('desktop:web-message', chatSender, JSON.stringify({ type: '_request_full_auto_auth' }));
+    const statusRequest = JSON.parse((await statusRequestLine)[0]);
+    assert.equal(statusRequest.action, 'get_status');
+    const updateModeLine = once(child.stdin, 'data');
+    output({ type: 'response', id: statusRequest.id, action: statusRequest.action, ok: true,
+        status: { team: 'FixtureTeam', session_id: 'chat-id', mode: 'INTERMEDIATE' } });
+    const mode = JSON.parse((await updateModeLine)[0]);
+    assert.equal(mode.mode, 'EXECUTE');
+    assert.equal(mode.operation, 'device_authorized');
+    assert.equal(mode.session_id, 'chat-id');
 
     displayProcess.stdout.write('_NET_CLIENT_LIST(WINDOW): window id # \n');
     assert.equal(viewer, undefined);
