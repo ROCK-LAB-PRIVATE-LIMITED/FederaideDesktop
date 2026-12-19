@@ -355,7 +355,7 @@ export const ideView = () => String.raw`
                 dismissIDEConfirm();
                 dismissIDEActions();
                 ideRoot.hidden = true;
-                window.ReactNativeWebView?.postMessage(JSON.stringify({ type: '_ide_visibility', visible: false }));
+                appWebView?.postMessage(JSON.stringify({ type: '_ide_visibility', visible: false }));
                 document.activeElement?.blur();
                 return true;
             }
@@ -432,7 +432,7 @@ export const ideView = () => String.raw`
         }
 
         function showIDEPanel(panel) {
-            if (ideRoot.hidden) window.ReactNativeWebView?.postMessage(JSON.stringify({ type: '_ide_visibility', visible: true }));
+            if (ideRoot.hidden) appWebView?.postMessage(JSON.stringify({ type: '_ide_visibility', visible: true }));
             ideRoot.hidden = false;
             [ideBrowser, ideBuffers, ideRuns, ideSettingsForm].forEach(node => { node.hidden = node !== panel; });
             updateIDEBackLabel();
@@ -731,7 +731,7 @@ export const ideView = () => String.raw`
             ideRequests.set(value, msg => {
                 ideNotice(msg.ok ? (limited ? ideLabels.copied_limited : ideLabels.copied) : msg.error, !msg.ok);
             });
-            window.ReactNativeWebView?.postMessage(JSON.stringify({ type: '_ide_clipboard', value, text }));
+            appWebView?.postMessage(JSON.stringify({ type: '_ide_clipboard', value, text }));
         }
 
         function readIDEClipboard(respond) {
@@ -740,7 +740,7 @@ export const ideView = () => String.raw`
                 if (msg.ok) respond(msg.text);
                 else ideNotice(msg.error, true);
             });
-            window.ReactNativeWebView?.postMessage(JSON.stringify({ type: '_ide_clipboard', value }));
+            appWebView?.postMessage(JSON.stringify({ type: '_ide_clipboard', value }));
         }
 
         function copyIDEPaths(paths) {

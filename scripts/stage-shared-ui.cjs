@@ -1,8 +1,9 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
-const [mobile, output, rendererBundle] = process.argv.slice(2);
-if (!mobile || !output || !rendererBundle) throw new Error('Usage: stage-shared-ui.cjs MOBILE_SOURCE OUTPUT RENDERER_BUNDLE');
+const [mobileSource, output, rendererBundle] = process.argv.slice(2);
+if (!mobileSource || !output || !rendererBundle) throw new Error('Usage: stage-shared-ui.cjs MOBILE_SOURCE OUTPUT RENDERER_BUNDLE');
+const mobile = path.resolve(mobileSource);
 fs.mkdirSync(output, { recursive: true });
 
 const read = name => fs.readFileSync(path.join(mobile, name), 'utf8');
@@ -55,6 +56,7 @@ template = template.replace('</body>', () => '<script>' + desktopLabels + deskto
 const imports = [
     "import { htmlText, scriptText, uiLanguage } from './uiText';",
     "import { liteCommands } from './liteCommands';",
+    "import { automationPanels, automationView } from './automationView';",
     "import { rgbPicker, rgbPickerStyles, rgbPickerCode } from './rgbPicker';",
     "import { mobileSurfaces } from './mobileSurfaces';",
     "import { terminalView } from './terminalView';",

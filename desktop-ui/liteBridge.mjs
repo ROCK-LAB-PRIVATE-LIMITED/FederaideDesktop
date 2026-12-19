@@ -10,6 +10,15 @@ export function isManagedSecretsAction(action) {
 
 export function bridgeError(code) {
   switch (code) {
+    case 'automation_failed':
+    case 'automation_invalid':
+    case 'automation_conflict':
+    case 'automation_password':
+    case 'automation_executable_missing':
+    case 'automation_test_failed':
+    case 'automation_test_required':
+    case 'automation_busy':
+      return uiText('mobile_' + code);
     case 'appearance_team_changed':
       return uiText('mobile_appearance_team_changed');
     case 'appearance_unknown_theme':
@@ -101,6 +110,12 @@ export function bridgeError(code) {
       return uiText('mobile_lite_settings_save_failed');
     case 'session_load_failed':
       return uiText('mobile_lite_session_load_failed');
+    case 'mcp_setup_scope':
+    case 'mcp_setup_invalid':
+    case 'mcp_setup_notes_only':
+    case 'mcp_setup_draft_failed':
+    case 'mcp_setup_merge_failed':
+      return uiText('mobile_' + code);
     case 'mcp_config_failed':
     case 'mcp_init_failed':
       return uiText('mobile_lite_mcp_config_failed');
@@ -199,6 +214,12 @@ export function requestForWebView(message) {
         text: typeof message.response === 'string' ? message.response : '',
         operation: message.operation,
       };
+    case 'prepare_mcp_import':
+    case 'draft_mcp_import':
+    case 'apply_mcp_import':
+    case 'dispatch_policy_save':
+    case 'save_schedule':
+    case 'delete_schedule':
     case 'keyring_unlock':
     case 'keyring_generate':
     case 'keyring_initialize':
@@ -222,7 +243,11 @@ export function webEvents(message) {
     const { ok } = message;
     const action = message.action === 'keyring_unlock' && message.resumed_chat ? 'load_session' : message.action;
     if (action === 'keyring_generate' || isManagedSecretsAction(action)) return [];
+    if (['prepare_mcp_import', 'draft_mcp_import', 'apply_mcp_import'].includes(action)) return [];
     const error = ok ? '' : bridgeError(message.code);
+    if (/^(contractor_|contractors_list|dispatch_policy_|schedule_tools|(?:get|save|delete)_schedules?$|background_(?:sessions|send)$)/.test(action || '')) {
+      return [{ ...message, type: 'automation_reply', error }];
+    }
     if (['appearance_download_font', 'ide_git'].includes(action) && message.pending) return [];
     if (action?.startsWith('appearance_')) return [{ ...message, type: 'appearance_reply', error }];
     if (action === 'ide_git') {
@@ -260,7 +285,7 @@ export function webEvents(message) {
       case 'save_global_settings':
         return [{ type: 'global_settings_saved', ok, data: message.data, error }];
       case 'get_tool_output':
-        return [{ type: 'tool_output_data', value: message.value, content: message.content, media: message.media }];
+        return [{ type: 'tool_output_data', value: message.value, content: message.content, media: message.media, preview_text: message.preview_text }];
       case 'save_embedding_key':
         return [{ type: 'notice', content: ok ? uiText('mobile_embedding_key_saved') : error }];
       case 'get_memory':
@@ -372,4 +397,36 @@ function statusEvents(status, includeInit) {
     ...(includeInit ? [{ type: 'init', ...status }] : []),
     { type: 'status_bar', ...status, cwd: status.workspace, agent: status.active_agent },
   ];
+}
+
+// Schedule writes go through the platform's password dialog. Keep its input out of renderer requests.
+export function scheduleAuthorization(message) {
+  if (!message || !['save_schedule', 'delete_schedule', 'dispatch_policy_save'].includes(message.action) || typeof message.path !== 'string') return null;
+  const { action, path, name, call_id, settings, revision } = message;
+  if (action === 'dispatch_policy_save') {
+    if (typeof name !== 'string' || typeof revision !== 'string' || !Array.isArray(settings?.tools) ||
+        !settings.tools.every(tool => typeof tool === 'string')) return null;
+    const summary = [name, uiText('mobile_automation_tools'), ...settings.tools,
+      ...(settings.state?.memory ? [uiText('mobile_automation_memory')] : []),
+      ...(settings.state?.affect ? [uiText('mobile_automation_affect')] : []),
+    ].join('\n');
+    return { request: { action, path, name, revision, settings }, summary, dispatch: true };
+  }
+  if (action === 'delete_schedule') {
+    return typeof name === 'string' && name ? { request: { action, path, name }, summary: message.summary || name, deleting: true } : null;
+  }
+  if (!settings || typeof settings !== 'object' || !Array.isArray(settings.tools) ||
+      !settings.tools.every(tool => typeof tool === 'string') ||
+      !['agent_name', 'date_str', 'time_str', 'repeat', 'workspace', 'prompt'].every(key => typeof settings[key] === 'string')) return null;
+  const summary = [
+    settings.agent_name + ' · ' + settings.date_str + ' ' + settings.time_str + ' · ' + uiText('mobile_automation_' + settings.repeat),
+    settings.workspace,
+    settings.prompt,
+    uiText('mobile_automation_tools'),
+    ...settings.tools.map(tool => tool + (typeof settings.arguments?.[tool] === 'string' && settings.arguments[tool] ? ' · ' + settings.arguments[tool] : '')),
+    ...(settings.automatic ? [uiText('mobile_automation_automatic')] : []),
+    ...(settings.state?.memory ? [uiText('mobile_automation_memory')] : []),
+    ...(settings.state?.affect ? [uiText('mobile_automation_affect')] : []),
+  ].join('\n');
+  return { request: { action, path, call_id, settings }, summary, deleting: false };
 }

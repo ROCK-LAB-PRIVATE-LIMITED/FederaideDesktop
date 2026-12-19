@@ -87,7 +87,7 @@ export const terminalView = () => `
             terminalClosing = false;
             terminalPanel.style.pointerEvents = '';
             terminalPanel.hidden = false;
-            window.ReactNativeWebView?.postMessage(JSON.stringify({ type: '_terminal_visibility', visible: true }));
+            appWebView?.postMessage(JSON.stringify({ type: '_terminal_visibility', visible: true }));
             setTerminalFullscreen(fullscreen, entering);
             if (!shell) {
                 window.Terminal.strings.promptLabel = ${scriptText('mobile_lite_terminal_input_label')};
@@ -151,7 +151,7 @@ export const terminalView = () => `
                 if (!terminalClosing) return;
                 terminalClosing = false;
                 terminalPanel.hidden = true;
-                window.ReactNativeWebView?.postMessage(JSON.stringify({ type: '_terminal_visibility', visible: false }));
+                appWebView?.postMessage(JSON.stringify({ type: '_terminal_visibility', visible: false }));
                 terminalPanel.style.pointerEvents = '';
                 appMain.classList.remove('terminal-mode');
                 terminalPanel.classList.remove('terminal-expanded');

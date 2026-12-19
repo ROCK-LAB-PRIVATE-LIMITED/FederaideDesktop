@@ -47,6 +47,10 @@ export const mobileSurfaces = `
         .tool-collection[data-level="compact"] > .tool-collection-entries > .tool-activity[data-level="compact"] > .tool-heading {
             display: none;
         }
+        .tool-collection[data-level="compact"][data-tool="search_web"] > .tool-collection-entries {
+            display: none;
+        }
+        .tool-activity[data-level="compact"][data-terminal-output="true"] .tool-changes { display: none; }
         .tool-call-number { flex: none; font-variant-numeric: tabular-nums; color: var(--text-dim); }
         .tool-collection-summary { min-width: 0; color: var(--text-main); }
 
@@ -123,6 +127,11 @@ export const mobileSurfaces = `
         .tool-activity:not([data-level="full"]) .tool-full-only,
         .tool-activity[data-level="full"] .tool-preview-only { display: none; }
         .tool-full-params { margin-bottom: .25em; }
+        .tool-youtube-viewport {
+            display: block; width: min(100%, 640px); min-height: 200px; aspect-ratio: 16 / 9;
+            position: relative; margin-block: .35rem;
+        }
+        .tool-youtube-player { display: block; width: 100%; height: 100%; position: absolute; inset: 0; border: 0; }
         .tool-activity-status { color: var(--text-muted); }
         .tool-more-lines { color: var(--text-dim); font-style: italic; }
         .tool-output-line[data-line]::before {

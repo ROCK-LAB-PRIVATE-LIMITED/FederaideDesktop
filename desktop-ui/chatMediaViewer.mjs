@@ -8,7 +8,7 @@ export const chatMediaViewer = () => String.raw`
             chatViewer = null;
             clearTimeout(viewer.hold);
             viewer.root.remove();
-            window.ReactNativeWebView?.postMessage(JSON.stringify({ type: '_chat_media_viewer', open: false }));
+            appWebView?.postMessage(JSON.stringify({ type: '_chat_media_viewer', open: false }));
             return true;
         }
 
@@ -76,7 +76,7 @@ export const chatMediaViewer = () => String.raw`
             const viewer = { root, index: initialIndex, hold: 0 };
             chatViewer = viewer;
             document.body.appendChild(root);
-            window.ReactNativeWebView?.postMessage(JSON.stringify({ type: '_chat_media_viewer', open: true }));
+            appWebView?.postMessage(JSON.stringify({ type: '_chat_media_viewer', open: true }));
             root.tabIndex = -1;
             root.focus({ preventScroll: true });
 

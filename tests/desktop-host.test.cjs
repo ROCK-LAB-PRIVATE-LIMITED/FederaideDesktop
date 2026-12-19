@@ -184,6 +184,49 @@ test('desktop restores chats and protects keyring and managed-secret forms from 
     await new Promise(resolve => setImmediate(resolve));
     assert.ok(!replies.some(message => message.names?.includes('api')));
     assert.ok(!JSON.stringify(replies).includes('native-secret-fixture'));
+
+    function submitNative(operation, values) {
+        ipcMain.emit('desktop:form-submit', { sender: modal.webContents, senderFrame: modal.mainFrame }, { operation, values });
+    }
+    const settleForm = () => new Promise(resolve => setImmediate(resolve));
+    modal.close();
+    await settleForm();
+    ipcMain.emit('desktop:web-message', chatSender, JSON.stringify({ action: 'apply_mcp_import', config: '{}' }));
+    assert.equal(observed.length, 2);
+    ipcMain.emit('desktop:web-message', chatSender, JSON.stringify({ type: '_mcp_editor' }));
+    const config = observed.at(-1);
+    assert.equal(config.action, 'get_mcp_config');
+    output({ type: 'response', id: config.id, action: config.action, ok: true, team: 'FixtureTeam', config: '{}' });
+    await settleForm();
+    assert.match(await protocolHandler({ url: 'federaide://secure/form' }).text(), /value="setup"/);
+    submitNative('setup', {});
+    await settleForm();
+    assert.match(await protocolHandler({ url: 'federaide://secure/form' }).text(), /value="draft_mcp_import"/);
+    submitNative('draft_mcp_import', { input: 'Install example with /bin/example' });
+    await settleForm();
+    const draft = observed.at(-1);
+    assert.equal(draft.action, 'draft_mcp_import');
+    assert.equal(draft.path, 'FixtureTeam');
+    const source = modal;
+    const reply = { type: 'response', id: draft.id, action: draft.action, ok: true };
+    output({ ...reply, pending: true });
+    await settleForm();
+    assert.equal(modal, source);
+    const candidate = '{"mcpServers":{"example":{"command":"/bin/example"}}}';
+    output({ ...reply, candidate });
+    await settleForm();
+    assert.notEqual(modal, source);
+    assert.equal(observed.at(-1), draft);
+    submitNative('apply', { candidate });
+    await settleForm();
+    const apply = observed.at(-1);
+    assert.equal(apply.action, 'apply_mcp_import');
+    assert.equal(apply.path, 'FixtureTeam');
+    assert.equal(apply.config, candidate);
+    output({ type: 'response', id: apply.id, action: apply.action, ok: true });
+    await settleForm();
+    assert.ok(!replies.some(message => message.candidate === candidate));
+
     modal.close();
     window.close();
     child.stdout.end();

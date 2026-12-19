@@ -5,6 +5,7 @@ const [ , surface, card, , border, fg, muted, , , primary, , , error, , , , onPr
 export const defaultNativeColors = { surface, card, border, fg, muted, primary, onPrimary, error };
 
 const appearanceNumbers = {
+    font_scale: { label: 'mobile_appearance_font_scale', min: 75, max: 150, step: 1, default: 100 },
     radius: { label: 'mobile_appearance_radius', min: 0, max: 40, step: 1, default: 6, storage: 'federaide-corner-radius' },
     feather: { label: 'mobile_appearance_feather', min: 0, max: 64, step: 1, default: 28, storage: 'federaide-panel-feather' },
     feather_base: { label: 'mobile_appearance_feather_base', min: 1.1, max: 100, step: .1, default: 10 },
@@ -20,17 +21,27 @@ export const appearanceMarkup = () => `
     <div id="appearance-modal" class="modal-overlay">
         <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="appearance-title">
             <h2 id="appearance-title">${htmlText('mobile_appearance_title')}</h2>
-            <div class="appearance-tabs">
-                <button type="button" data-appearance-tab="themes" aria-pressed="true">${htmlText('mobile_appearance_themes')}</button>
-                <button type="button" data-appearance-tab="fonts" aria-pressed="false">${htmlText('mobile_appearance_fonts')}</button>
-                <button type="button" data-appearance-tab="custom" aria-pressed="false">${htmlText('mobile_appearance_custom')}</button>
+            <div>
+                <div class="appearance-tabs">
+                    <button type="button" data-appearance-tab="themes" aria-pressed="true">${htmlText('mobile_appearance_themes')}</button>
+                    <button type="button" data-appearance-tab="ui" aria-pressed="false">${htmlText('mobile_appearance_ui')}</button>
+                    <button type="button" data-appearance-tab="custom" aria-pressed="false">${htmlText('mobile_appearance_custom')}</button>
+                </div>
+                <div data-appearance-panel="themes">
+                    <div class="appearance-tabs" role="group" aria-label="${htmlText('mobile_toggle_light_dark_mode')}">
+                        <button type="button" id="appearance-tone-light" aria-pressed="false">${htmlText('mobile_lite_theme_light')}</button>
+                        <button type="button" id="appearance-tone-dark" aria-pressed="true">${htmlText('mobile_lite_theme_dark')}</button>
+                    </div>
+                    <div class="appearance-search" role="search">
+                        <label for="appearance-filter">${htmlText('mobile_appearance_search')}</label>
+                        <input id="appearance-filter" type="search" class="form-control" aria-controls="appearance-list"
+                            autocomplete="off" autocapitalize="off" spellcheck="false">
+                    </div>
+                </div>
             </div>
             <div class="modal-body">
-                <div data-appearance-panel="themes">
-                    <input id="appearance-filter" type="search" class="form-control" aria-label="${htmlText('mobile_appearance_search')}" placeholder="${htmlText('mobile_appearance_search')}">
-                    <div id="appearance-list"></div>
-                </div>
-                <div data-appearance-panel="fonts" hidden>
+                <div id="appearance-list" data-appearance-panel="themes"></div>
+                <div data-appearance-panel="ui" hidden>
                     ${['header', 'body', 'code'].map(role => `
                         <div class="appearance-font-picker">
                             <label id="appearance-${role}-label" for="appearance-${role}">${htmlText('mobile_appearance_' + role + '_font')}</label>
@@ -101,6 +112,7 @@ export const appearanceStyles = `
     .appearance-tabs [aria-pressed="true"], .appearance-theme[aria-pressed="true"] {
         color: var(--brand-teal); background: var(--bg-card); border-color: var(--border-focus);
     }
+    .appearance-search { display: grid; gap: .25rem; margin-bottom: .45rem; }
     #appearance-list { display: flex; flex-direction: column; gap: .12rem; }
     .appearance-theme { display: flex; align-items: center; justify-content: space-between; gap: .45rem; min-width: 0; }
     .appearance-theme > span:first-child { overflow: hidden; text-overflow: ellipsis; }
@@ -150,31 +162,187 @@ export const appearanceStyles = `
 export const appearanceView = () => String.raw`
         const appearanceCatalog = ${JSON.stringify(fedliteThemes.palettes)};
         const appearanceText = ${scriptTextMap('mobile_appearance_')};
+        function initializeAppBackground() {
+            const surface = document.getElementById('app-main');
+            const picker = document.getElementById('cfg-background-file');
+            const remove = document.getElementById('cfg-background-remove');
+            const status = document.getElementById('cfg-background-status');
+            let imageURL = '';
+            let database;
+
+            function backgroundRequest(mode, operation) {
+                database ??= new Promise((resolve, reject) => {
+                    const request = indexedDB.open('federaide-app-background', 1);
+                    request.onupgradeneeded = () => request.result.createObjectStore('background');
+                    request.onsuccess = () => resolve(request.result);
+                    request.onerror = () => reject(request.error);
+                }).catch(error => {
+                    database = undefined;
+                    throw error;
+                });
+                return database.then(db => new Promise((resolve, reject) => {
+                    const transaction = db.transaction('background', mode);
+                    const request = operation(transaction.objectStore('background'));
+                    transaction.oncomplete = () => resolve(request.result);
+                    transaction.onabort = () => reject(transaction.error);
+                }));
+            }
+
+            function showStatus(message) {
+                status.textContent = message;
+                status.hidden = !message;
+            }
+
+            function showImage(url, name = '') {
+                if (imageURL) URL.revokeObjectURL(imageURL);
+                imageURL = url;
+                surface.toggleAttribute('data-background-image', !!url);
+                surface.style.setProperty('--app-background-image', url ? 'url("' + url + '")' : 'none');
+                showStatus(name);
+            }
+
+            for (const [key, initial, max, unit] of [['blur', 12, 40, 'px'], ['transparency', 65, 100, '%']]) {
+                const slider = document.getElementById('cfg-background-' + key);
+                const output = document.getElementById('cfg-background-' + key + '-value');
+                const storage = 'federaide-app-background-' + key;
+                let value = initial;
+                try {
+                    const raw = localStorage.getItem(storage);
+                    if (/^\d+$/.test(raw ?? '') && Number(raw) <= max) value = Number(raw);
+                } catch (_) {}
+                const apply = () => {
+                    output.textContent = slider.value + unit;
+                    if (key === 'blur') surface.style.setProperty('--app-background-blur', output.textContent);
+                    else surface.style.setProperty('--app-background-opacity', String((100 - Number(slider.value)) / 100));
+                };
+                slider.value = String(value);
+                apply();
+                slider.oninput = () => {
+                    apply();
+                    try { localStorage.setItem(storage, slider.value); } catch (_) {}
+                };
+            }
+
+            async function readPNG(file) {
+                const signature = [137, 80, 78, 71, 13, 10, 26, 10];
+                const start = new Uint8Array(await file.slice(0, signature.length).arrayBuffer());
+                if (!signature.every((byte, i) => start[i] === byte)) throw new Error();
+                const image = new Image();
+                const blob = file.slice(0, file.size, 'image/png');
+                const url = URL.createObjectURL(blob);
+                image.src = url;
+                try {
+                    await image.decode();
+                    return { blob, url };
+                } catch (error) {
+                    URL.revokeObjectURL(url);
+                    throw error;
+                }
+            }
+
+            picker.onchange = async () => {
+                const file = picker.files[0];
+                picker.value = '';
+                if (!file) return;
+                if (file.size > 16 * 1024 * 1024) {
+                    showStatus(appearanceText.background_large);
+                    return;
+                }
+                picker.disabled = remove.disabled = true;
+                let png;
+                try {
+                    png = await readPNG(file);
+                } catch (_) {
+                    showStatus(appearanceText.background_invalid);
+                }
+                try {
+                    if (png) {
+                        await backgroundRequest('readwrite', store => store.put({ blob: png.blob, name: file.name }, 'png'));
+                        showImage(png.url, file.name);
+                    }
+                } catch (_) {
+                    URL.revokeObjectURL(png.url);
+                    showStatus(appearanceText.background_storage_error);
+                } finally {
+                    picker.disabled = false;
+                    remove.disabled = !imageURL;
+                }
+            };
+
+            remove.onclick = async () => {
+                picker.disabled = remove.disabled = true;
+                try {
+                    await backgroundRequest('readwrite', store => store.delete('png'));
+                    showImage('');
+                } catch (_) {
+                    showStatus(appearanceText.background_storage_error);
+                } finally {
+                    picker.disabled = false;
+                    remove.disabled = !imageURL;
+                }
+            };
+
+            picker.disabled = true;
+            backgroundRequest('readonly', store => store.get('png')).then(saved => {
+                if (saved) showImage(URL.createObjectURL(saved.blob), saved.name);
+            }).catch(() => {}).finally(() => {
+                picker.disabled = false;
+                remove.disabled = !imageURL;
+            });
+        }
+        initializeAppBackground();
         const appearanceFields = ['header', 'body', 'code'];
         const appearanceNumberFields = ${JSON.stringify(appearanceNumbers)};
-        for (const { key, panel, initial } of ${JSON.stringify(appearanceSideMargins)}) {
+        function sideMarginControl({ key, panel, initial }) {
             const storage = 'federaide-side-margin-' + key;
             const target = document.getElementById(panel);
             const slider = document.getElementById('appearance-' + key + '-margin');
             const output = document.getElementById('appearance-' + key + '-margin-value');
-            let inset = initial;
+            let saved;
             try {
-                const raw = localStorage.getItem(storage) ?? localStorage.getItem('federaide-desktop-side-margin-' + panel);
-                if (raw !== null && /^\d+$/.test(raw) && Number(raw) <= 30) inset = Number(raw);
+                saved = localStorage.getItem(storage) ?? localStorage.getItem('federaide-desktop-side-margin-' + panel);
             } catch (_) {}
+            const inset = /^\d+$/.test(saved ?? '') && Number(saved) <= 30 ? Number(saved) : initial;
             slider.value = String(inset);
-            const apply = () => {
-                const value = slider.value + '%';
-                output.textContent = value;
-                target.style.paddingInline = value;
+            return {
+                slider, inset, saved,
+                apply(value) {
+                    const percent = value + '%';
+                    output.textContent = target.style.paddingInline = percent;
+                    slider.setAttribute('aria-valuetext', percent);
+                },
+                store(value) { try { localStorage.setItem(storage, String(value)); } catch (_) {} },
             };
-            slider.oninput = () => {
-                apply();
-                try { localStorage.setItem(storage, slider.value); } catch (_) {}
-            };
-            if (key === 'chat') target.style.scrollbarGutter = 'stable both-edges';
-            apply();
         }
+        const [chatMargin, composerMargin] = ${JSON.stringify(appearanceSideMargins)}.map(sideMarginControl);
+        document.getElementById('chat-container').style.scrollbarGutter = 'stable both-edges';
+        const marginsClose = () => Math.abs(Number(composerMargin.slider.value) - Number(chatMargin.slider.value)) <= 2;
+        let composerMarginLinked = composerMargin.saved === 'linked' || marginsClose();
+        function applyLinkedComposerMargin() {
+            composerMargin.slider.value = chatMargin.slider.value;
+            composerMargin.apply(Number(chatMargin.slider.value));
+        }
+        chatMargin.apply(chatMargin.inset);
+        if (composerMarginLinked) applyLinkedComposerMargin();
+        else composerMargin.apply(composerMargin.inset);
+        chatMargin.slider.oninput = () => {
+            chatMargin.apply(Number(chatMargin.slider.value));
+            chatMargin.store(chatMargin.slider.value);
+            if (composerMarginLinked) {
+                applyLinkedComposerMargin();
+                composerMargin.store('linked');
+            }
+        };
+        composerMargin.slider.oninput = () => {
+            composerMarginLinked = marginsClose();
+            composerMargin.apply(Number(composerMarginLinked ? chatMargin.slider.value : composerMargin.slider.value));
+            composerMargin.store(composerMarginLinked ? 'linked' : composerMargin.slider.value);
+        };
+        const finishComposerMargin = () => {
+            if (composerMarginLinked) applyLinkedComposerMargin();
+        };
+        composerMargin.slider.onblur = finishComposerMargin;
+        composerMargin.slider.addEventListener('pointerup', finishComposerMargin);
         const appearanceNumberStorage = (key, field) => field.storage || 'federaide-appearance-' + key;
         const appearanceDefaultFonts = { header: 'Michroma', body: 'Space Grotesk', code: 'Space Mono' };
         const appearanceFontVariables = ['--font-display', '--font-sans', '--font-mono'];
@@ -223,8 +391,9 @@ export const appearanceView = () => String.raw`
         let appearanceCustom = {};
         let appearanceInvalid = [];
         let appearanceTab = 'themes';
-        let savedThemeName = 'tokyo-night';
-        let previewThemeName = savedThemeName;
+        const defaultAppearanceThemes = { light: 'default-light', dark: 'tokyo-night' };
+        let legacyThemeName = '';
+        let previewThemeName;
         let savedAppearanceFonts = {};
         let appearanceTone = 'dark';
         try {
@@ -286,6 +455,23 @@ export const appearanceView = () => String.raw`
                 (Object.hasOwn(appearanceCatalog, name) ? appearanceCatalog[name] : null);
         }
 
+        function appearancePaletteTone(palette) {
+            if (!palette) return '';
+            return appearanceLuminance(palette[0]) > appearanceLuminance(palette[5]) ? 'light' : 'dark';
+        }
+
+        function appearanceThemeStorage(tone) {
+            return 'federaide-palette-' + tone + ':' + appearanceTeam;
+        }
+
+        function savedAppearanceTheme(tone) {
+            let choice;
+            try { choice = localStorage.getItem(appearanceThemeStorage(tone)); } catch (_) {}
+            if (appearancePaletteTone(appearancePalette(choice)) === tone) return choice;
+            if (appearancePaletteTone(appearancePalette(legacyThemeName)) === tone) return legacyThemeName;
+            return defaultAppearanceThemes[tone];
+        }
+
         function appearanceOpen() { return appearanceForm.style.display === 'flex'; }
 
         function requestAppearance(action, fields = {}, respond) {
@@ -306,16 +492,20 @@ export const appearanceView = () => String.raw`
             if (!team || team === appearanceTeam) {
                 if (changedWorkspace) {
                     applyAppearance(selectedAppearancePalette, activeAppearanceFonts);
-                    if (appearanceOpen() && appearanceTab === 'fonts') requestAppearanceFontLists();
+                    if (appearanceOpen() && appearanceTab === 'ui') requestAppearanceFontLists();
                 }
                 return;
             }
             appearanceTeam = team;
+            legacyThemeName = '';
+            appearanceCustom = {};
+            appearanceInvalid = [];
             appearanceEpoch++;
             appearancePending.clear();
             appearanceApplyButton.disabled = false;
+            restoreAppearance();
             refreshAppearance(true);
-            if (appearanceOpen() && appearanceTab === 'fonts') requestAppearanceFontLists();
+            if (appearanceOpen() && appearanceTab === 'ui') requestAppearanceFontLists();
         }
 
         function refreshAppearance(resetPreview = false) {
@@ -332,7 +522,7 @@ export const appearanceView = () => String.raw`
         function loadAppearancePreferences(message) {
             appearanceCustom = message.custom || {};
             appearanceInvalid = message.invalid || [];
-            savedThemeName = message.theme || 'tokyo-night';
+            legacyThemeName = message.theme || '';
             savedAppearanceFonts = message.fonts || {};
             try {
                 for (const [key, field] of Object.entries(appearanceNumberFields)) {
@@ -342,8 +532,8 @@ export const appearanceView = () => String.raw`
         }
 
         function restoreAppearance() {
-            previewThemeName = savedThemeName;
-            applyAppearance(appearancePalette(savedThemeName) || appearanceCatalog['charmtone-panther'], savedAppearanceFonts);
+            previewThemeName = savedAppearanceTheme(appearanceTone);
+            applyAppearance(appearancePalette(previewThemeName), savedAppearanceFonts);
         }
 
         function appearanceTerminalTheme() {
@@ -388,6 +578,7 @@ export const appearanceView = () => String.raw`
             const canvas = light ? '#f8f9fa' : '#060709';
             const root = document.documentElement;
             root.dataset.theme = appearanceTone;
+            root.style.setProperty('--ui-font-scale', (fonts.font_scale ?? appearanceNumberFields.font_scale.default) + '%');
             applyChatFeather(root, fonts);
             root.style.setProperty('--ui-radius', (fonts.radius ?? 6) + 'px');
             document.getElementById('theme-sun-icon').style.display = light ? 'none' : 'block';
@@ -411,7 +602,7 @@ export const appearanceView = () => String.raw`
             activeCodeFont = stacks[2];
             if (typeof refreshIDEFileIcons === 'function') refreshIDEFileIcons();
             updateAppearanceTerminals();
-            window.ReactNativeWebView?.postMessage(JSON.stringify({ type: '_appearance_surface', background: canvas, light, radius: fonts.radius ?? 6,
+            appWebView?.postMessage(JSON.stringify({ type: '_appearance_surface', background: canvas, light, radius: fonts.radius ?? 6,
                 colors: { surface, card, border, fg, muted, primary, onPrimary, error } }));
         }
 
@@ -433,7 +624,7 @@ export const appearanceView = () => String.raw`
                         refitAppearanceTerminals();
                     }).catch(() => {
                         appearanceLocalFonts.delete(key);
-                        if (appearanceOpen() && appearanceTab === 'fonts') showAppearanceNotice(appearanceText.font_load_failed, true);
+                        if (appearanceOpen() && appearanceTab === 'ui') showAppearanceNotice(appearanceText.font_load_failed, true);
                     });
                 }
                 const alias = appearanceLocalFonts.get(key);
@@ -450,7 +641,7 @@ export const appearanceView = () => String.raw`
                 link.onerror = () => {
                     link.remove();
                     appearanceLoadedFonts.delete(family);
-                    if (appearanceOpen() && appearanceTab === 'fonts') showAppearanceNotice(appearanceText.font_load_failed, true);
+                    if (appearanceOpen() && appearanceTab === 'ui') showAppearanceNotice(appearanceText.font_load_failed, true);
                 };
                 document.head.appendChild(link);
             }
@@ -459,13 +650,16 @@ export const appearanceView = () => String.raw`
             return JSON.stringify(family) + ', ' + fallback + appearanceFontFallbacks[index];
         }
 
+        function setAppearanceTone(tone) {
+            appearanceTone = tone;
+            try { localStorage.setItem('federaide-theme', tone); } catch (_) {}
+            restoreAppearance();
+            if (appearanceOpen() && appearanceTab === 'themes') fillAppearanceThemes(true);
+        }
+
         function toggleAppearanceTone(event) {
             const next = appearanceTone === 'dark' ? 'light' : 'dark';
-            const change = () => {
-                appearanceTone = next;
-                try { localStorage.setItem('federaide-theme', appearanceTone); } catch (_) {}
-                applyAppearance(selectedAppearancePalette, activeAppearanceFonts);
-            };
+            const change = () => setAppearanceTone(next);
             if (!document.startViewTransition || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
                 change();
                 return;
@@ -530,10 +724,14 @@ export const appearanceView = () => String.raw`
         }
 
         function fillAppearanceThemes(reveal = false) {
+            for (const tone of ['light', 'dark']) {
+                document.getElementById('appearance-tone-' + tone).setAttribute('aria-pressed', String(tone === appearanceTone));
+            }
             const search = appearanceFilter.value.toLowerCase().trim().split(/\s+/).filter(Boolean);
             const position = appearanceList.closest('.modal-body').scrollTop;
             appearanceList.replaceChildren();
-            const names = appearanceThemeNames().filter(name => search.every(term => name.includes(term)));
+            const names = appearanceThemeNames().filter(name =>
+                search.every(term => name.includes(term)) && appearancePaletteTone(appearancePalette(name)) === appearanceTone);
             if (!names.length) activityText(appearanceList, appearanceText.no_themes, 'p');
             for (const name of names) {
                 const button = activityText(appearanceList, '', 'button');
@@ -579,7 +777,7 @@ export const appearanceView = () => String.raw`
             appearanceCustomSelect.replaceChildren(new Option(appearanceText.new_theme, ''));
             for (const name of Object.keys(appearanceCustom).sort()) appearanceCustomSelect.add(new Option(name, name));
             if (appearanceTab === 'themes') fillAppearanceThemes(true);
-            if (appearanceTab === 'fonts') showAppearanceFonts(savedAppearanceFonts);
+            if (appearanceTab === 'ui') showAppearanceFonts(savedAppearanceFonts);
             if (appearanceInvalid.length && appearanceTab === 'themes') {
                 showAppearanceNotice(formatMobileText(appearanceText.invalid_files, { names: appearanceInvalid.join(', ') }), true);
             }
@@ -597,17 +795,17 @@ export const appearanceView = () => String.raw`
             showAppearanceNotice();
             refreshAppearancePicker();
             if (tab === 'custom') setCustomAppearanceEditor();
-            if (tab === 'fonts') requestAppearanceFontLists();
+            if (tab === 'ui') requestAppearanceFontLists();
         }
 
         function openAppearance(tab = 'themes') {
             closeModals();
             chatInput.blur();
             appearanceForm.style.display = 'flex';
-            window.ReactNativeWebView?.postMessage(JSON.stringify({ type: '_appearance_visibility', visible: true }));
+            appWebView?.postMessage(JSON.stringify({ type: '_appearance_visibility', visible: true }));
             appearanceFilter.value = '';
             selectAppearanceTab(tab);
-            if (tab !== 'fonts') refreshAppearance();
+            if (tab !== 'ui') refreshAppearance();
         }
 
         function closeAppearance() {
@@ -615,7 +813,7 @@ export const appearanceView = () => String.raw`
             closeFontPicker();
             appearanceForm.style.display = 'none';
             if (typeof advanceInteraction === 'function') queueMicrotask(advanceInteraction);
-            window.ReactNativeWebView?.postMessage(JSON.stringify({ type: '_appearance_visibility', visible: false }));
+            appWebView?.postMessage(JSON.stringify({ type: '_appearance_visibility', visible: false }));
             restoreAppearance();
         }
 
@@ -634,11 +832,17 @@ export const appearanceView = () => String.raw`
             });
         }
 
-        function setAppearanceTheme(name = '') {
-            name = name.trim().toLowerCase();
-            if (!name) { openAppearance(); return; }
-            if (name === 'light' || name === 'dark') name = 'default-' + name;
-            saveAppearance('set_theme', { name });
+        function setAppearanceTheme(name) {
+            const tone = appearanceTone;
+            const otherTone = tone === 'dark' ? 'light' : 'dark';
+            const otherTheme = savedAppearanceTheme(otherTone);
+            saveAppearance('set_theme', { name }, () => {
+                try {
+                    localStorage.setItem(appearanceThemeStorage(otherTone), otherTheme);
+                    localStorage.setItem(appearanceThemeStorage(tone), name);
+                } catch (_) {}
+                restoreAppearance();
+            });
         }
 
         function previewCustomAppearance() {
@@ -710,7 +914,7 @@ export const appearanceView = () => String.raw`
         function requestAppearanceFontLists() {
             if (!googleFontsRequested) {
                 googleFontsRequested = true;
-                window.ReactNativeWebView?.postMessage(JSON.stringify({ type: '_appearance_google_fonts' }));
+                appWebView?.postMessage(JSON.stringify({ type: '_appearance_google_fonts' }));
             }
             workspaceAppearanceFonts = [];
             requestAppearance('list_fonts', { workspace: appearanceWorkspace }, message => {
@@ -778,15 +982,27 @@ export const appearanceView = () => String.raw`
                 applyAppearance(selectedAppearancePalette, readAppearanceInputs());
             };
         }
-        appearanceFilter.oninput = () => fillAppearanceThemes();
+        appearanceFilter.oninput = () => {
+            appearanceList.closest('.modal-body').scrollTop = 0;
+            fillAppearanceThemes();
+        };
+        for (const tone of ['light', 'dark']) {
+            document.getElementById('appearance-tone-' + tone).onclick = () => {
+                if (tone !== appearanceTone) {
+                    appearanceList.closest('.modal-body').scrollTop = 0;
+                    setAppearanceTone(tone);
+                }
+            };
+        }
         appearanceCustomSelect.onchange = () => setCustomAppearanceEditor(appearanceCustomSelect.value);
         appearancePreviewButton.onclick = previewCustomAppearance;
         appearanceApplyButton.onclick = () => {
-            if (appearanceTab === 'fonts') saveAppearance('set_fonts', { settings: readAppearanceInputs() });
+            if (appearanceTab === 'ui') saveAppearance('set_fonts', { settings: readAppearanceInputs() });
             else if (appearanceTab === 'custom') {
                 const spec = previewCustomAppearance();
                 if (spec) saveAppearance('save_custom', { name: appearanceCustomName.value, text: JSON.stringify(spec) }, () => {
                     const name = appearanceCustomName.value.trim().toLowerCase();
+                    setAppearanceTone(appearancePaletteTone(appearancePalette(name)) || appearanceTone);
                     selectAppearanceTab('themes');
                     appearanceFilter.value = name;
                     fillAppearanceThemes();

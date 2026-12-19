@@ -7,7 +7,7 @@ const { test } = require('node:test');
 test('the staged Mobile renderer compiles for Electron in all supported languages', async () => {
     const { createClientHTML } = await import('../desktop-ui/web.mjs');
     const { uiText, setUILanguage } = await import('../desktop-ui/uiText.mjs');
-    const { webEvents } = await import('../desktop-ui/liteBridge.mjs');
+    const { requestForWebView, webEvents } = await import('../desktop-ui/liteBridge.mjs');
     const desktop = fs.readFileSync(path.join(__dirname, '../desktop-host.js'), 'utf8');
     const ids = [...desktop.matchAll(/(?<![\w])t\('(mobile_\w+)'\)/g)].map(match => match[1]);
     const locales = ['en', 'bn', 'hi'];
@@ -19,12 +19,18 @@ test('the staged Mobile renderer compiles for Electron in all supported language
         assert.ok(html.includes('window.__receiveFromBridge'));
         assert.ok(html.includes('id="mobile-ide"'));
         assert.ok(html.includes('desktop:show-terminal'));
+        assert.ok(html.includes('contractor-profile-actions'));
+        assert.ok(html.includes(uiText('mobile_search_attempts_summary')));
+        assert.ok(html.includes(uiText('mobile_search_successful')));
+        assert.ok(html.includes('receiveToolPreview(msg)'));
         assert.ok(html.includes('Meta+Enter Control+Enter'));
         assert.ok(html.includes('1.4.6'));
         const scripts = [...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi)];
         assert.ok(scripts.length >= 5);
         scripts.forEach((script, index) => new vm.Script(script[1], { filename: language + '-script-' + index + '.js' }));
     }
+    const removal = { action: 'contractor_remove', name: 'codex', revision: 'latest', value: '34' };
+    assert.deepEqual(requestForWebView(removal), removal);
     assert.deepEqual(webEvents({ type: 'response', action: 'ide_git', ok: false, detail: 'PRIVATE', code: 'ide_git_failed' })
         .map(event => event.detail), [undefined]);
 });

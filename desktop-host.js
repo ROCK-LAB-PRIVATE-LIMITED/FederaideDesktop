@@ -70,7 +70,7 @@ function formField(field) {
 
 async function attachDesktop(window, sandbox) {
     const [{ createClientHTML }, { startupHTML }, { uiText: t, setUILanguage },
-        { requestForWebView, webEvents, bridgeError, isManagedSecretsAction, PROTOCOL_VERSION }, { fetchGoogleFontFamilies }] = await Promise.all(
+        { requestForWebView, webEvents, bridgeError, isManagedSecretsAction, scheduleAuthorization, PROTOCOL_VERSION }, { fetchGoogleFontFamilies }] = await Promise.all(
         ['web', 'startupView', 'uiText', 'liteBridge', 'googleFonts'].map(name => import('./desktop-ui/' + name + '.mjs')));
     const send = message => {
         if (!window.isDestroyed() && window.webContents.getURL() === chatURL) {
@@ -173,7 +173,7 @@ async function attachDesktop(window, sandbox) {
             '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; form-action \'none\'; base-uri \'none\'">' +
             '<title>' + escape(title) + '</title><style>' +
             'body{margin:0;padding:24px;font:15px system-ui;background:' + color('surface', '#22242b') + ';color:' + color('fg', '#f3f3f3') +
-            '}h1{font-size:21px;margin:0 0 18px}p{line-height:1.4}label{display:block;margin:0 0 12px}input,textarea,select,button{font:inherit;' +
+            '}h1{font-size:21px;margin:0 0 18px}p{line-height:1.4;white-space:pre-wrap;overflow-wrap:anywhere}label{display:block;margin:0 0 12px}input,textarea,select,button{font:inherit;' +
             'box-sizing:border-box;border:1px solid ' + color('border', '#858892') + ';border-radius:6px;background:' + color('card', '#30323a') +
             ';color:inherit;padding:8px}input:not([type=checkbox]),textarea,select{display:block;width:100%;margin-top:5px}input[type=checkbox]{margin-left:10px}' +
             'footer{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-top:16px}</style></head><body><h1>' + escape(title) +
@@ -277,7 +277,7 @@ async function attachDesktop(window, sandbox) {
                 localModel = null;
                 if (newTeam) voiceConfig = undefined;
             }
-            if (newTeam && form?.purpose === 'secrets') form.modal.close();
+            if (newTeam && ['secrets', 'schedule'].includes(form?.purpose)) form.modal.close();
             if (newTeam || newChat) {
                 stopSpeech();
                 voicePanel.close();
@@ -302,9 +302,17 @@ async function attachDesktop(window, sandbox) {
             return;
         }
         if (message.type === 'response' && message.status && voiceEnabled) renderVoiceState();
-        if (!window.isDestroyed() && message.type === 'ai_end' && (!window.isFocused() || window.isMinimized()) && Notification.isSupported()) {
-            const notification = new Notification({ title: message.agent, body: t('mobile_new_response_ready') });
-            notification.on('click', () => { window.restore(); window.focus(); });
+        const backgroundNotice = message.type === 'background_notice' && message.team === latestStatus?.team;
+        if (!window.isDestroyed() && (message.type === 'ai_end' || backgroundNotice) &&
+            (!window.isFocused() || window.isMinimized()) && Notification.isSupported()) {
+            const body = backgroundNotice ? t(message.state === 'waiting' ? 'mobile_background_needs_attention' : 'mobile_background_finished') :
+                t('mobile_new_response_ready');
+            const notification = new Notification({ title: message.agent, body });
+            notification.on('click', () => {
+                window.restore();
+                window.focus();
+                if (backgroundNotice) send({ ...message, type: 'background_open' });
+            });
             notification.show();
         }
         if (message.type === 'response') {
@@ -423,12 +431,34 @@ async function attachDesktop(window, sandbox) {
     async function configureMCP() {
         let result = await call({ action: 'get_mcp_config' });
         if (!result?.ok) return errorNotice(result?.code);
+        const team = result.team;
         const form = await showForm(t('mobile_model_context_protocol_mcp_configuration'), [
             { name: 'config', label: t('mobile_mcp_json_editor'), value: result.config, multiline: true },
-        ], { height: 500 });
+        ], { height: 520, buttons: [
+            [t('mobile_save_config'), 'save'], [t('mobile_mcp_setup'), 'setup'],
+        ] });
         if (!form) return;
-        result = await call({ action: 'save_mcp_config', config: form.values.config });
-        send({ type: 'notice', content: result?.ok ? t('mobile_lite_mcp_updated') : bridgeError(result?.code) });
+        if (form.operation === 'setup') {
+            const source = await showForm(t('mobile_mcp_setup'), [
+                { name: 'input', label: t('mobile_mcp_setup_input'), multiline: true },
+            ], { notice: t('mobile_mcp_setup_help'), height: 500, buttons: [
+                [t('mobile_mcp_setup_validate'), 'prepare_mcp_import'], [t('mobile_mcp_setup_generate'), 'draft_mcp_import'],
+            ] });
+            if (!source || !['prepare_mcp_import', 'draft_mcp_import'].includes(source.operation)) return;
+            const draft = await call({ action: source.operation, path: team, config: source.values.input },
+                { waitForCompletion: true, timeout: 65000 });
+            if (!draft?.ok) return errorNotice(draft?.code);
+            const reviewed = await showForm(t('mobile_mcp_setup'), [
+                { name: 'candidate', label: t('mobile_mcp_json_editor'), value: draft.candidate, multiline: true },
+            ], { notice: t('mobile_mcp_setup_review'), height: 510,
+                buttons: [[t('mobile_mcp_setup_apply'), 'apply']] });
+            if (reviewed?.operation !== 'apply') return;
+            result = await call({ action: 'apply_mcp_import', path: team, config: reviewed.values.candidate },
+                { waitForCompletion: true, timeout: 125000 });
+        } else if (form.operation === 'save') {
+            result = await call({ action: 'save_mcp_config', config: form.values.config });
+        } else return;
+        send({ type: 'notice', content: result?.ok ? t(result.refresh_failed ? 'mobile_mcp_setup_refresh_failed' : 'mobile_lite_mcp_updated') : bridgeError(result?.code) });
     }
 
     async function mode() {
@@ -450,6 +480,20 @@ async function attachDesktop(window, sandbox) {
             case '_desktop_display': return openDisplay();
             case '_embedding_key_form': return embeddingKey();
             case '_managed_secrets_open': return manageSecrets();
+            case '_schedule_authorize': {
+                const authorization = scheduleAuthorization(message);
+                if (!authorization || authorization.request.path !== latestStatus?.team) return;
+                const team = latestStatus.team;
+                const answer = await showForm(t(authorization.dispatch ? 'mobile_automation_dispatch' : authorization.deleting ? 'mobile_delete_schedule' : 'mobile_automation_review'), [
+                    { name: 'secret', label: t('mobile_automation_keyring_password'), type: 'password' },
+                ], { notice: authorization.summary, height: 510, purpose: 'schedule', buttons: [
+                    [t(authorization.deleting ? 'mobile_delete_schedule' : 'mobile_ide_save'), 'save'],
+                ] });
+                if (!answer?.values.secret || latestStatus?.team !== team) return;
+                const result = await call({ ...authorization.request, secret: answer.values.secret });
+                if (result) webEvents(result).forEach(send);
+                return;
+            }
             case '_ide_git_remote_form': return gitRemote(message);
             case '_mcp_editor': return configureMCP();
             case '_request_full_auto_auth': return mode();

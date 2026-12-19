@@ -290,8 +290,16 @@ export const chatActivity = () => `
             return name === 'show_image' || /^mcp_federaide_app_show_image_[a-f0-9]{24}$/.test(name);
         }
 
+        function isYouTubeTool(name) {
+            return name === 'show_youtube' || /^mcp_federaide_app_show_youtube_[a-f0-9]{24}$/.test(name);
+        }
+
         function toolDisplayName(name) {
+            if (name === 'scheduled_run') return ${scriptText('mobile_automation_run_approval')};
+            if (name === 'propose_schedule') return ${scriptText('mobile_automation_review')};
             if (isMobileDisplayTool(name)) return ${scriptText('mobile_lite_tool_label_show_image')};
+            if (isYouTubeTool(name)) return ${scriptText('mobile_lite_tool_label_show_youtube')};
+            if (typeof name === 'string' && name.startsWith('contractor_')) return name.slice('contractor_'.length);
             return Object.hasOwn(toolLabels, name) ? toolLabels[name] : name;
         }
 
@@ -476,7 +484,8 @@ export const chatActivity = () => `
             row.dataset.state = failed ? 'error' : 'success';
             icon.textContent = failed && failed < entries.length ? '!' : toolStatusIcons[row.dataset.state];
             if (group.name === 'search_web') {
-                summary.textContent = searchOutcome(failed > 0);
+                summary.textContent = formatMobileText(${scriptText('mobile_search_attempts_summary')},
+                    { count: entries.length, succeeded: entries.length - failed });
                 return;
             }
             const total = formatMobileText(${scriptText('mobile_lite_tool_collection')}, { count: entries.length, tool: group.label });
@@ -509,6 +518,7 @@ export const chatActivity = () => `
         function createToolGroup(first) {
             const row = document.createElement('section');
             row.className = 'tool-collection';
+            row.dataset.tool = first.name;
             row.style.setProperty('--activity-accent', first.accent);
             const heading = activityText(row, '', 'button');
             heading.type = 'button';
@@ -532,7 +542,7 @@ export const chatActivity = () => `
         }
 
         function collectCompletedTool(entry) {
-            if (!entry.key || !isCompletedTool(entry)) return;
+            if (!entry.key || isYouTubeTool(entry.name) || !isCompletedTool(entry)) return;
             const before = completedToolNeighbor(entry.row.previousElementSibling, entry.key);
             const after = completedToolNeighbor(entry.row.nextElementSibling, entry.key);
             if (!before && !after) return;
@@ -595,24 +605,40 @@ export const chatActivity = () => `
                 } catch (_) {}
             }
             const lines = text.replace(/\\r\\n/g, '\\n').replace(/\\n$/, '').split('\\n');
-            const previewLimit = lines.length > maxLines + 1 ? maxLines : lines.length;
+            const start = Math.max(0, lines.length - maxLines);
             const preview = activityText(parent, '');
             preview.className = 'tool-preview-only';
-            for (let index = 0; index < previewLimit; index++) {
+            if (start) appendMoreLines(preview, start);
+            for (let index = start; index < lines.length; index++) {
                 const line = activityText(preview, lines[index] || ' ');
                 line.className = 'tool-output-line';
                 if (numbered) line.dataset.line = index + 1;
             }
-            if (lines.length > previewLimit) appendMoreLines(preview, lines.length - previewLimit);
             const full = activityText(parent, text, 'pre');
             full.className = 'tool-full-only tool-output-full';
+            return lines;
         }
 
-        function makeToolRow(msg) {
+        function receiveToolPreview(msg) {
+            if (msg.tool_name === 'search_web') return;
+            const entry = pendingToolRows.get(JSON.stringify([msg.agent, msg.tool_name]))?.[0];
+            if (!entry || typeof msg.text !== 'string') return;
+            entry.livePreview = msg.text;
+            if (isTerminalTool(entry.name) || entry.name === 'background_terminal_job') {
+                entry.tail.textContent = msg.text.trimEnd().split(/\\r?\\n/).at(-1) || '';
+                return;
+            }
+            entry.output.replaceChildren();
+            const lines = showToolOutput(entry.output, msg.text);
+            entry.tail.textContent = lines?.slice(-3).join('\\n') || '';
+        }
+
+        function makeToolRow(msg, surface = chatContainer) {
             const args = msg.arguments || {};
-            hideWelcomeHero();
+            if (surface === chatContainer) hideWelcomeHero();
             const row = document.createElement('section');
             row.className = 'tool-activity';
+            row.dataset.terminalOutput = String(isTerminalTool(msg.tool_name) || msg.tool_name === 'background_terminal_job');
             const accent = /^#[a-f0-9]{6}$/i.test(msg.color) ? msg.color : getAgentColor(msg.agent);
             row.style.setProperty('--activity-accent', accent);
             const heading = activityText(row, '', 'button');
@@ -629,7 +655,7 @@ export const chatActivity = () => `
             const label = (Object.hasOwn(inlineToolLabels, msg.tool_name) && inlineToolLabels[msg.tool_name]) ||
                 toolDisplayName(msg.tool_name);
             activityText(heading, label, 'strong').className = 'tool-name';
-            const params = toolParams(args);
+            const params = msg.tool_name === 'search_web' ? '' : toolParams(args);
             const paramsViewport = activityText(heading, '', 'span');
             paramsViewport.className = 'tool-params';
             const paramsTrack = params ? activityText(paramsViewport, params, 'span') : null;
@@ -651,6 +677,7 @@ export const chatActivity = () => `
             media.className = 'tool-media';
             const changes = activityText(body, '');
             const changeLog = activityText(body, '');
+            changes.className = changeLog.className = 'tool-changes';
             const key = msg.agent && JSON.stringify([responseTurns.get(msg.agent)?.run, msg.silent === true, msg.agent, msg.tool_name]);
             const entry = { row, heading, accent, author, label, name: msg.tool_name, key, icon, tail, status,
                 activity, output, diff, changes, changeLog, timer, media, args,
@@ -659,8 +686,8 @@ export const chatActivity = () => `
             toolRowEntries.set(row, entry);
             setToolLevel(entry, defaultToolDisplay);
             bindToolGesture(entry, setToolLevel);
-            const follow = isChatFollowing();
-            chatContainer.appendChild(row);
+            const follow = surface === chatContainer && isChatFollowing();
+            surface.appendChild(row);
             if (paramsTrack && toolParamVisibility && toolParamResize && typeof paramsTrack.animate === 'function') {
                 paramsTrack.className = 'tool-params-track';
                 toolParamScroll.set(paramsViewport, entry);
@@ -895,8 +922,8 @@ export const chatActivity = () => `
 
         function requestFullToolOutput(entry) {
             const result = entry.result;
-            if (!result || entry.outputRequest ||
-                !(result.needsMedia || (result.truncated && entry.row.dataset.level === 'full'))) return;
+            if (!result || result.name === 'search_web' || entry.outputRequest ||
+                !(result.needsMedia || result.truncated)) return;
             result.session ||= chatSessionID;
             if (!result.session) {
                 pendingMediaRows.add(entry);
@@ -913,7 +940,7 @@ export const chatActivity = () => `
             const request = toolOutputRequests.get(id);
             if (!request) return;
             const { entry } = request;
-            if ((!entry.result.needsMedia && entry.row.dataset.level !== 'full') || request.attempts >= 10) {
+            if (request.attempts >= 10) {
                 toolOutputRequests.delete(id);
                 entry.outputRequest = null;
                 return;
@@ -936,12 +963,131 @@ export const chatActivity = () => `
             entry.outputRequest = null;
             entry.result.truncated = false;
             entry.result.needsMedia = false;
+            entry.result.previewText = msg.preview_text || '';
             renderToolResult(entry, msg.content);
             if (!entry.pdfPath) appendChatImages(entry.media, msg.media || []);
         }
 
+        const youtubePlayers = new Map();
+        let youtubeForeground = true;
+        let youtubeVisibility;
+        let autoplayingYouTube;
+
+        function youtubeLink(parent, label, url) {
+            const link = activityText(parent, label, 'a');
+            link.href = url;
+            link.onclick = event => {
+                event.preventDefault();
+                window.electronAPI.openExternal(url);
+            };
+        }
+
+        function unloadYouTubePlayer(state) {
+            state.frame?.remove();
+            state.frame = null;
+            if (autoplayingYouTube === state) autoplayingYouTube = undefined;
+        }
+
+        function refreshYouTubePlayer(state) {
+            if (!youtubeForeground || document.visibilityState === 'hidden' ||
+                (!state.visible && document.fullscreenElement !== state.frame)) {
+                unloadYouTubePlayer(state);
+                return;
+            }
+            if (!state.visible || state.frame) return;
+            const frame = document.createElement('iframe');
+            frame.className = 'tool-youtube-player';
+            frame.title = ${scriptText('mobile_lite_tool_label_show_youtube')};
+            frame.referrerPolicy = 'strict-origin-when-cross-origin';
+            frame.setAttribute('allow', 'autoplay; encrypted-media; fullscreen; picture-in-picture');
+            frame.setAttribute('allowfullscreen', '');
+            frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-presentation allow-popups allow-popups-to-escape-sandbox');
+            const autoplay = state.autoplay && !autoplayingYouTube;
+            state.autoplay = false;
+            state.frame = frame;
+            if (autoplay) autoplayingYouTube = state;
+            frame.src = 'https://www.youtube-nocookie.com/embed/' + state.id + '?playsinline=1&autoplay=' + (autoplay ? '1' : '0');
+            state.viewport.appendChild(frame);
+        }
+
+        function updateYouTubeVisibility() {
+            for (const state of youtubePlayers.values()) {
+                if (!youtubeForeground || document.visibilityState === 'hidden') state.autoplay = false;
+                refreshYouTubePlayer(state);
+            }
+        }
+        document.addEventListener('visibilitychange', updateYouTubeVisibility);
+        window.setYouTubeForeground = active => {
+            youtubeForeground = active === true;
+            updateYouTubeVisibility();
+        };
+
+        function appendYouTubeVideo(entry, id, replay) {
+            if (entry.youtubeVideo === id) return;
+            entry.youtubeVideo = id;
+            const follow = isChatFollowing();
+            const watchURL = 'https://www.youtube.com/watch?v=' + id;
+            youtubeLink(entry.media, ${scriptText('mobile_lite_tool_youtube_watch')}, watchURL);
+            if (canEmbedYouTube && typeof IntersectionObserver === 'function') {
+                const viewport = activityText(entry.media, '', 'div');
+                viewport.className = 'tool-youtube-viewport';
+                const state = { id, viewport, autoplay: !replay, frame: null };
+                youtubePlayers.set(viewport, state);
+                youtubeVisibility ??= new IntersectionObserver(changes => {
+                    for (const { target, intersectionRatio } of changes) {
+                        const player = youtubePlayers.get(target);
+                        if (!player) continue;
+                        player.visible = intersectionRatio > .5 && target.clientWidth >= 200;
+                        refreshYouTubePlayer(player);
+                    }
+                }, { threshold: [0, .51] });
+                youtubeVisibility.observe(viewport);
+            }
+            if (follow) chatContainer.scrollTop = chatContainer.scrollHeight;
+        }
+
+        const contractorStates = ${scriptTextMap('mobile_automation_job_')};
+        function contractorResult(name, output) {
+            if (!name?.startsWith('contractor_')) return null;
+            try {
+                const result = JSON.parse(output);
+                return typeof result.job_id === 'string' && Object.hasOwn(contractorStates, result.state) ? result : null;
+            } catch (_) { return null; }
+        }
+
+        function contractorOutput(name, output) {
+            const result = contractorResult(name, output);
+            if (!result) return output;
+            const reset = result.usage_limit?.reset_at;
+            const limit = reset ? formatMobileText(${scriptText('mobile_automation_rate_limit_resets')},
+                { time: new Date(reset).toLocaleString() }) : '';
+            const credits = result.usage_limit?.needs_credits ? ${scriptText('mobile_automation_rate_limit_credits')} : '';
+            return [contractorStates[result.state] + ' · ' + result.job_id, limit, credits, result.resume_ref,
+                result.diagnostic, result.output, result.request?.prompt]
+                .filter(item => typeof item === 'string' && item).join('\\n');
+        }
+
+        function renderContractorApproval(node, name, args) {
+            if (!name?.startsWith('contractor_')) return false;
+            const summary = [args.action, args.job_id, args.folder].filter(item => typeof item === 'string' && item).join(' · ');
+            if (summary) activityText(node, summary);
+            const body = args.request || args.prompt;
+            if (typeof body !== 'string') {
+                activityText(node, JSON.stringify(Object.fromEntries(Object.entries(args).filter(([key]) => key !== 'approval_view')), null, 2), 'pre');
+            } else {
+                const details = document.createElement('details');
+                details.open = args.approval_view === 'full';
+                node.appendChild(details);
+                activityText(details, ${scriptText('mobile_automation_approval_details')}, 'summary');
+                activityText(details, body, 'pre');
+            }
+            return true;
+        }
+
         function renderToolResult(entry, output) {
-            const { name, paused, truncated, failed } = entry.result;
+            const { name, paused, truncated, failed, silent } = entry.result;
+            if (name === 'search_web') return;
+            output = contractorOutput(name, output);
             const file = entry.args.filepath || entry.args.path || '';
             const path = !failed && (toolPDFPath(name, output) || (name === 'read' && /\\.pdf$/i.test(file) ? file : ''));
             if (path) {
@@ -955,6 +1101,12 @@ export const chatActivity = () => `
                         return '';
                     });
             }
+            if (isYouTubeTool(name) && !failed) {
+                output = output.replace(/\\[YouTube Video: ([A-Za-z0-9_-]{11})\\]/, (_, id) => {
+                    appendYouTubeVideo(entry, id, silent === true);
+                    return '';
+                });
+            }
             const extracted = extractChatImages(output, true);
             if (!entry.pdfPath) appendChatImages(entry.media, extracted.images);
             if (name === 'read' && !failed && !extracted.images.length && imagePath.test(entry.args.filepath || entry.args.path || '')) {
@@ -967,13 +1119,17 @@ export const chatActivity = () => `
                 const exit = transcript.trimEnd().match(/(?:^|\\n)EXIT_ERROR:\\s*([^\\n]*)$/);
                 const summary = exit ? transcript.slice(0, exit.index) : transcript;
                 const streamed = entry.streamText || '';
-                if (summary || streamed) showTerminalOutput(entry, truncated && streamed ? streamed : summary || streamed);
+                if (summary || streamed) showTerminalOutput(entry, truncated && streamed ? streamed : summary || streamed,
+                    entry.result.previewText || (truncated && entry.livePreview ? entry.livePreview.trimEnd().split(/\\r?\\n/).at(-1) : ''));
                 if (exit?.[1]) {
                     const error = formatMobileText(${scriptText('mobile_lite_tool_exit_error')}, { detail: exit[1] });
                     activityText(entry.output, error).className = 'tool-exit-error';
                 }
             } else if (!entry.hasEditPreview || failed) {
-                showToolOutput(entry.output, output);
+                const lines = showToolOutput(entry.output, output);
+                const previewText = entry.result.previewText || (truncated && entry.livePreview);
+                const latest = previewText ? previewText.trimEnd().split(/\\r?\\n/) : lines;
+                entry.tail.textContent = latest?.slice(name === 'background_terminal_job' ? -1 : -3).join('\\n') || '';
                 if (name === 'dispatch_subagent') {
                     const reports = activityText(entry.output, '');
                     if (renderWorkerReports(reports, output)) {
@@ -985,13 +1141,14 @@ export const chatActivity = () => `
         }
 
         function searchOutcome(failed) {
-            return failed ? ${scriptText('mobile_search_failed')} : ${scriptText('mobile_search_results_sent_to_agent')};
+            return failed ? ${scriptText('mobile_search_failed')} : ${scriptText('mobile_search_successful')};
         }
 
         function finishSearchRow(entry, failed, finishedAt) {
             const message = searchOutcome(failed);
             entry.result = { name: "search_web" };
             setToolStatus(entry, failed ? 'error' : 'success', '', finishedAt);
+            entry.tail.textContent = '';
             entry.output.className = 'tool-search-outcome';
             entry.output.textContent = message;
         }
@@ -1020,7 +1177,8 @@ export const chatActivity = () => `
                 ? formatMobileText(msg.type !== 'tool_error' ? ${scriptText('mobile_timer_reindex_progress')}
                     : msg.canceled ? ${scriptText('mobile_timer_reindex_stopped')} : ${scriptText('mobile_reindex_failed')}, msg.reindex)
                 : msg.summary || '';
-            const failed = msg.type === 'tool_error' || /^(?:Error[: ]|MCP Error:|MCP Tool Execution Failed:)/.test(output) ||
+            const failed = msg.type === 'tool_error' || contractorResult(name, output)?.state === 'rate_limited' ||
+                /^(?:Error[: ]|MCP Error:|MCP Tool Execution Failed:)/.test(output) ||
                 (isTerminalTool(name) && /(?:^|\\n)EXIT_ERROR:[^\\n]*$/.test(output.trimEnd()));
             const rejected = output.includes('was rejected by the user');
             const paused = isTerminalTool(name) && output.startsWith('[TERMINAL PAUSED');
@@ -1035,7 +1193,7 @@ export const chatActivity = () => `
             const truncated = bytes >= 4003 && bytes <= 4005;
             const needsMedia = !msg.silent && (output.includes('<data_transmitted>') || output.includes('<base64_data_omitted>') ||
                 (truncated && (name === 'read' || name === 'fetch_url' || name.startsWith('mcp'))));
-            entry.result = { name, paused, failed: failed || rejected, agent: msg.agent, session: chatSessionID, truncated, needsMedia,
+            entry.result = { name, paused, failed: failed || rejected, agent: msg.agent, session: chatSessionID, truncated, needsMedia, silent: msg.silent,
                 prefix: truncated ? output.slice(0, -3).replace(/\uFFFD$/, '') : output };
             renderToolResult(entry, output);
             requestFullToolOutput(entry);
@@ -1105,6 +1263,9 @@ export const chatActivity = () => `
 
         function clearLiteActivity() {
             responseTurns.clear();
+            youtubeVisibility?.disconnect();
+            for (const state of youtubePlayers.values()) unloadYouTubePlayer(state);
+            youtubePlayers.clear();
             hideTerminal();
             for (const row of chatContainer.querySelectorAll('.tool-activity')) {
                 toolRowEntries.get(row)?.scrollAnimation?.cancel();

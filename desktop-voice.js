@@ -1,9 +1,8 @@
-const { BrowserWindow, dialog, ipcMain } = require('electron');
+const { BrowserWindow, ipcMain } = require('electron');
 const { join } = require('node:path');
-const { readFile, writeFile, rename, rm, open } = require('node:fs/promises');
-const { Readable } = require('node:stream');
+const { readFile, writeFile, rename, rm } = require('node:fs/promises');
 const { randomUUID } = require('node:crypto');
-const { modelFor, guestOutput } = require('./desktop-whisper');
+const { modelFor } = require('./desktop-whisper');
 
 const voiceURL = 'federaide://secure/voice';
 const voiceLabURL = 'https://elevenlabs.io/app/voice-lab';
@@ -80,8 +79,8 @@ function profilePayload(profile, values, tab) {
 }
 
 function createVoicePanel(deps) {
-    const { window, sandbox, t, escape, formField, context, call, write, blockNavigation, isSameFrame,
-        cache, whisper, preferences, external, changed } = deps;
+    const { window, t, escape, formField, context, call, write, blockNavigation, isSameFrame,
+        whisper, preferences, external, changed } = deps;
     let panel;
 
     const errorText = code => {
@@ -153,8 +152,6 @@ function createVoicePanel(deps) {
                 field('sample', 'mobile_voice_design_sample', { multiline: true, rows: 3, maxLength: 1000, value: t('mobile_voice_preview_sample') }) +
                 field('delivery', 'mobile_voice_preview_delivery', { multiline: true, rows: 2, maxLength: 300 }) +
                 '<nav>' + button('mobile_voice_generate_preview', 'generate') + button('mobile_voice_preview_selected', 'preview') +
-                button('mobile_voice_choose_wav', 'reference') +
-                (state.config.reference_agents?.includes(state.agent) ? button('mobile_voice_use_elevenlabs_reference', 'elevenlabs-reference') : '') +
                 button('mobile_voice_replay_preview', 'replay', ' hidden data-draft') +
                 button('mobile_voice_accept_preview', 'accept', ' hidden data-draft') +
                 button('mobile_voice_discard_preview', 'discard', ' hidden data-draft') + '</nav>';
@@ -204,7 +201,7 @@ function createVoicePanel(deps) {
             return checkModel(state, values);
         }
         if (operation === 'voice-lab' && state.tab === 'speech') return external(voiceLabURL);
-        if (!['save', 'download', 'generate', 'preview', 'reference', 'elevenlabs-reference', 'replay', 'accept'].includes(operation)) return;
+        if (!['save', 'download', 'generate', 'preview', 'replay', 'accept'].includes(operation)) return;
         const current = context();
         if (current?.team !== state.config.team || !current.session_id) return state.modal.close();
         const identity = { path: current.team, session_id: current.session_id, name: state.agent };
@@ -214,10 +211,9 @@ function createVoicePanel(deps) {
         const job = { identity, abort: new AbortController() };
         const active = () => panel === state && state.job === job;
         const busy = status => update(state, { status, busy: true,
-            cancellable: ['download', 'generate', 'reference', 'elevenlabs-reference'].includes(operation) });
+            cancellable: ['download', 'generate'].includes(operation) });
         state.job = job;
         let finalStatus = '';
-        let reference;
         busy(t('mobile_voice_preview_working'));
         try {
             if (isWhisper && (operation === 'save' || operation === 'download')) {
@@ -257,32 +253,10 @@ function createVoicePanel(deps) {
                 return;
             }
             if (state.tab !== 'fedvoice' || operation === 'download') return;
-            if (operation === 'reference') {
-                const file = await dialog.showOpenDialog(state.modal, { properties: ['openFile'], filters: [{ name: 'WAV', extensions: ['wav'] }] });
-                if (file.canceled || !active()) return;
-                const handle = await open(file.filePaths[0], 'r');
-                try {
-                    const info = await handle.stat();
-                    if (!info.isFile() || info.size > 2 * 1024 * 1024) throw new Error('Invalid reference');
-                    const wav = Buffer.alloc(info.size);
-                    let offset = 0;
-                    while (offset < wav.length) {
-                        const { bytesRead } = await handle.read(wav, offset, wav.length - offset, offset);
-                        if (!bytesRead) throw new Error('Incomplete reference');
-                        offset += bytesRead;
-                    }
-                    reference = cache + '/fedlite-voice-import-' + randomUUID() + '.wav';
-                    await guestOutput(sandbox, ['sh', '-ec', 'umask 077; set -C; cat > "$1"', 'voice', reference],
-                        { input: Readable.from([wav]), signal: job.abort.signal });
-                } finally {
-                    await handle.close();
-                }
-            }
             if (!active()) return;
             const sample = String(values.sample || '').trim();
             const instructions = String(values.instructions || '').trim();
-            const kind = operation === 'reference' ? 'reference' : operation === 'elevenlabs-reference' ? 'elevenlabs_reference' :
-                operation === 'generate' ? 'design' : '';
+            const kind = operation === 'generate' ? 'design' : '';
             const action = kind ? 'voice_draft' : ({ accept: 'voice_draft_accept', replay: 'voice_draft_replay', preview: 'voice_preview' })[operation];
             if (!action || (['accept', 'replay'].includes(operation) && !state.draft)) return;
             if (kind === 'design' && !instructions) {
@@ -302,7 +276,7 @@ function createVoicePanel(deps) {
                 else discard(identity, result.draft_id);
             };
             const result = await call({ ...identity, action, operation: kind, call_id: state.draft?.id, settings,
-                text: kind.endsWith('reference') ? '' : sample, config: kind === 'design' ? instructions : operation === 'preview' ? String(values.delivery || '') : '', source_path: reference },
+                text: sample, config: kind === 'design' ? instructions : operation === 'preview' ? String(values.delivery || '') : '' },
                 { waitForCompletion: true, timeout: 315000, onPending: captureDraft });
             let clip;
             if (result?.audio_path && result.ok) clip = await deps.audio(result.audio_path, true).catch(() => undefined);
@@ -328,9 +302,8 @@ function createVoicePanel(deps) {
             update(state, { draft: !!state.draft, ...(clip ? { clip } : {}) });
         } catch (_) {
             finalStatus = isWhisper && operation === 'download' ? t('mobile_voice_whisper_download_failed') :
-                errorText(operation === 'reference' ? 'voice_reference_invalid' : 'voice_failed');
+                errorText('voice_failed');
         } finally {
-            if (reference) await guestOutput(sandbox, ['rm', '-f', '--', reference]).catch(() => {});
             if (active()) {
                 state.job = null;
                 update(state, { busy: false, status: finalStatus, progress: null });

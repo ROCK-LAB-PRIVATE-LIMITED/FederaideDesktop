@@ -53,6 +53,19 @@ export const liteCommands = () => `
                 if (!team) return false;
                 sendToBridge({ action: 'switch_team', path: team.path });
             }],
+            [['/contractors'], ${scriptText('mobile_automation_contractors')}, arg => openContractors(arg)],
+            [['/schedule'], ${scriptText('mobile_automation_schedules')}, arg => {
+                if (arg) return false;
+                openSchedulesModal();
+            }],
+            [['/background'], ${scriptText('mobile_automation_background')}, arg => {
+                if (arg) return false;
+                openBackgroundSessions();
+            }],
+            [['/dispatch_permissions'], ${scriptText('mobile_automation_dispatch')}, arg => {
+                if (arg) return false;
+                openDispatchPolicy();
+            }],
             [['/mcp'], ${scriptText('mobile_lite_mcp')}, runMcpCommand],
             [['/mode'], ${scriptText('mobile_lite_set_mode')}, setModeFromCommand],
             [['/safe'], ${scriptText('mobile_lite_mode_safe')}, () => sendToBridge({ action: 'set_mode', mode: 'PLAN' })],
@@ -70,7 +83,7 @@ export const liteCommands = () => `
             [['/skills'], ${scriptText('mobile_lite_skills')}, () => sendToBridge({ action: 'get_skills' })],
             [['/secrets'], ${scriptText('mobile_secrets_title')}, arg => {
                 if (arg) return false;
-                window.ReactNativeWebView?.postMessage(JSON.stringify({ type: '_managed_secrets_open' }));
+                appWebView?.postMessage(JSON.stringify({ type: '_managed_secrets_open' }));
             }],
             [['/consolidate'], ${scriptText('mobile_lite_consolidate')}, () => sendToBridge({ action: 'consolidate' })],
             [['/compress'], ${scriptText('mobile_lite_compress')}, arg => {
@@ -294,7 +307,7 @@ export const liteCommands = () => `
         ];
 
         function openEmbeddingKey() {
-            window.ReactNativeWebView?.postMessage(JSON.stringify({ type: '_embedding_key_form' }));
+            appWebView?.postMessage(JSON.stringify({ type: '_embedding_key_form' }));
         }
 
         let embeddingPreparing = false;
@@ -364,7 +377,7 @@ export const liteCommands = () => `
                 case '/settings':
                     return settingsSuggestions(prefix, arg, globalSettingFields, [
                         ['appearance', ${scriptText('mobile_appearance_title')}],
-                        ['fonts', ${scriptText('mobile_appearance_fonts')}],
+                        ['ui', ${scriptText('mobile_appearance_ui')}],
                         ['embedding_api_key', ${scriptText('embedding_api_key_online_models')}],
                         ['language', ${scriptText('mobile_lite_language')}],
                         ['languages', ${scriptText('mobile_lite_language')}],
@@ -522,8 +535,8 @@ export const liteCommands = () => `
         }
 
         function applySlashSetting(arg) {
-            if (arg === 'appearance' || arg === 'fonts') {
-                openAppearance(arg === 'fonts' ? 'fonts' : 'themes');
+            if (arg === 'appearance' || arg === 'ui' || arg === 'fonts') {
+                openAppearance(arg === 'appearance' ? 'themes' : 'ui');
                 return;
             }
             if (!arg || arg === 'list') {
@@ -576,7 +589,7 @@ export const liteCommands = () => `
             if (!arg) {
                 showNotice(statusMode.textContent, false);
             } else if (modes[mode] === 'EXECUTE') {
-                window.ReactNativeWebView?.postMessage(JSON.stringify({ type: '_request_full_auto_auth' }));
+                appWebView?.postMessage(JSON.stringify({ type: '_request_full_auto_auth' }));
             } else if (Object.hasOwn(modes, mode)) {
                 sendToBridge({ action: 'set_mode', mode: modes[mode] });
             } else {

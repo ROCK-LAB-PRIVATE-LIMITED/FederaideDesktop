@@ -414,7 +414,7 @@ export const ideGitView = () => String.raw`
                     if (result.ok && !result.cancelled) gitRequest('snapshot');
                     else if (!result.ok) gitNoticeText(result.error, true);
                 });
-                window.ReactNativeWebView?.postMessage(JSON.stringify({ type: '_ide_git_remote_form', value,
+                appWebView?.postMessage(JSON.stringify({ type: '_ide_git_remote_form', value,
                     workspace: state.workspace, path: state.root, page: state.page, remote: reply.remote }));
             } }));
             const fields = { remote: snapshot.Remote, branch: snapshot.Branch };
@@ -438,7 +438,7 @@ export const ideGitView = () => String.raw`
                     renderIDEGit();
                 }
             });
-            window.ReactNativeWebView?.postMessage(JSON.stringify({ type: '_ide_git_install', value }));
+            appWebView?.postMessage(JSON.stringify({ type: '_ide_git_install', value }));
         }
 
         function renderIDEGit() {

@@ -1,5 +1,6 @@
 import { htmlText, scriptText, uiLanguage } from './uiText.mjs';
 import { liteCommands } from './liteCommands.mjs';
+import { automationPanels, automationView } from './automationView.mjs';
 import { rgbPicker, rgbPickerStyles, rgbPickerCode } from './rgbPicker.mjs';
 import { mobileSurfaces } from './mobileSurfaces.mjs';
 import { terminalView } from './terminalView.mjs';
@@ -11,12 +12,12 @@ import { appearanceMarkup, appearanceStyles, appearanceView } from './appearance
 import rendererScripts from './rendererBundle.generated.mjs';
 import { onboardingPersonaCode } from './onboardingPersonas.mjs';
 
-export const createClientHTML = (nativeApplicationVersion) => `
+export const createClientHTML = (nativeApplicationVersion, webViewToken = '', enableYouTube = true) => `
 <!DOCTYPE html>
 <html lang="${uiLanguage}" data-theme="dark">
 <head>
     <meta charset="UTF-8">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https:; font-src https: data:; img-src https: data:; media-src https: data: blob:; base-uri 'none'; form-action 'none'; frame-src 'none'; object-src 'none'">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https:; font-src https: data:; img-src https: data: blob:; media-src https: data: blob:; base-uri 'none'; form-action 'none'; frame-src ${enableYouTube ? 'https://www.youtube-nocookie.com/embed/' : "'none'"}; object-src 'none'">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content">
     <title>${htmlText("mobile_federaide_mobile")}</title>
     <!-- KaTeX Stylesheet for Mathematical Equations -->
@@ -30,6 +31,7 @@ export const createClientHTML = (nativeApplicationVersion) => `
     <style>
         ${ideStyles}
         :root {
+            font-size: var(--ui-font-scale, 100%);
             --chat-canvas: #060709;
             --bg-base: #1a1b26;
             --bg-surface: #1f2335;
@@ -320,6 +322,19 @@ export const createClientHTML = (nativeApplicationVersion) => `
             overscroll-behavior: none;
             -webkit-overscroll-behavior: none;
         }
+        #app-main[data-background-image]::before {
+            content: '';
+            position: absolute;
+            inset: calc(-2 * var(--app-background-blur));
+            z-index: -1;
+            pointer-events: none;
+            background: var(--app-background-image) center / cover no-repeat;
+            filter: blur(var(--app-background-blur));
+            opacity: var(--app-background-opacity);
+        }
+        #app-main[data-background-image] { isolation: isolate; }
+        #cfg-background-file { max-width: 100%; }
+        #cfg-background-status { overflow-wrap: anywhere; }
 
         header {
             flex-shrink: 0;
@@ -498,7 +513,7 @@ export const createClientHTML = (nativeApplicationVersion) => `
         .mode-execute { background: rgba(218, 96, 87, 0.15); color: var(--brand-red); border: 1px solid var(--brand-red); }
 
         /* Chat Stream */
-        #chat-container {
+        :is(#chat-container, #background-transcript) {
             flex: 1 1 0%;
             height: 0;
             min-height: 0;
@@ -524,6 +539,31 @@ export const createClientHTML = (nativeApplicationVersion) => `
             gap: 12px;
             position: relative;
         }
+
+        #background-chat { display: flex; flex: 1 1 0; flex-direction: column; min-height: 0; }
+        #background-chat[hidden], #background-chat [hidden] { display: none; }
+        .background-chat-open > :is(#chat-container, #input-dock, #terminal-panel),
+        .background-chat-open :is(#btn-header-new-chat, #btn-header-abort, #btn-header-termux) { display: none; }
+        #background-transcript { margin: 0; padding-block: .75rem; mask-image: none; -webkit-mask-image: none; }
+        #background-chat-nav, #background-actions {
+            flex-shrink: 0; display: grid; gap: .45rem; background: var(--bg-surface);
+            padding: .5rem clamp(.65rem, 3vw, 1rem);
+        }
+        #background-chat-nav { grid-template-columns: auto minmax(0, 1fr); align-items: center; border-bottom: 1px solid var(--border-subtle); }
+        #background-selection { width: 100%; min-width: 0; text-overflow: ellipsis; }
+        #background-chat-state { grid-column: 2; color: var(--text-muted); font-size: .85em; }
+        #btn-background-sessions[data-waiting="true"] { color: var(--brand-orange); }
+        #background-pending { flex: 0 1 auto; display: grid; gap: .5rem; min-height: 0; max-height: 30%; overflow-y: auto; }
+        #background-pending:not(:empty) { padding: .55rem clamp(.65rem, 3vw, 1rem); border-top: 1px solid var(--border-subtle); }
+        .background-prompt { display: grid; gap: .45rem; min-width: 0; }
+        .background-prompt p { white-space: pre-wrap; overflow-wrap: anywhere; }
+        #background-actions { border-top: 1px solid var(--border-subtle); padding-bottom: max(.5rem, env(safe-area-inset-bottom)); }
+        .background-controls { display: flex; flex-wrap: wrap; gap: .45rem; align-items: center; }
+        #background-latest { margin-inline-start: auto; }
+        #background-composer { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: .5rem; }
+        #background-interject { min-width: 0; min-height: 44px; max-height: 24vh; font: inherit; padding: .6rem; resize: none; }
+        #background-transcript > .background-line { color: var(--text-muted); white-space: pre-wrap; overflow-wrap: anywhere; }
+        #background-transcript > .tool-activity { flex-shrink: 0; }
 
         a:any-link { color: var(--brand-primary); }
         .welcome-hero {
@@ -579,14 +619,14 @@ export const createClientHTML = (nativeApplicationVersion) => `
             --corner-start: 16px;
             --corner-end: 4px;
         }
-        #chat-container[data-alignment="both_left"] .message-block,
-        #chat-container[data-alignment="agents_right"] .user-block {
+        :is(#chat-container, #background-transcript)[data-alignment="both_left"] .message-block,
+        :is(#chat-container, #background-transcript)[data-alignment="agents_right"] .user-block {
             align-self: flex-start;
             --corner-start: 4px;
             --corner-end: 16px;
         }
-        #chat-container[data-alignment="both_right"] .message-block,
-        #chat-container[data-alignment="agents_right"] .ai-block {
+        :is(#chat-container, #background-transcript)[data-alignment="both_right"] .message-block,
+        :is(#chat-container, #background-transcript)[data-alignment="agents_right"] .ai-block {
             align-self: flex-end;
             --corner-start: 16px;
             --corner-end: 4px;
@@ -876,6 +916,7 @@ export const createClientHTML = (nativeApplicationVersion) => `
             border-color: var(--active-agent-color, var(--brand-primary));
             box-shadow: 0 4px 24px var(--active-agent-glow-strong, rgba(61, 219, 217, 0.25));
         }
+        .input-capsule.drag-over { outline: 2px solid var(--brand-primary); outline-offset: 2px; }
 
         .input-text-row {
             width: 100%;
@@ -1200,6 +1241,43 @@ export const createClientHTML = (nativeApplicationVersion) => `
         .btn-secondary { background: var(--bg-card); color: var(--text-main); border: 1px solid var(--border-subtle); }
         .btn-danger { background: var(--brand-red); color: var(--theme-on-primary); }
 
+        #automation-modal { top: var(--automation-viewport-top, 0px); bottom: auto; height: var(--automation-viewport-height, 100dvh); }
+        #automation-modal .modal-dialog {
+            max-width: 580px; max-height: min(100%, 720px); padding: 0; overflow: hidden;
+        }
+        #automation-title { flex-shrink: 0; margin: 0; padding: .85rem 1rem .65rem; }
+        #automation-body {
+            display: flex; flex-direction: column; gap: .75rem; min-height: 0;
+            padding: .8rem 1rem; overscroll-behavior: contain;
+        }
+        #automation-body :is(.form-group, p) { margin: 0; }
+        #automation-body .form-group { min-width: 0; }
+        #automation-body label.form-group { font-size: .85em; color: var(--text-muted); }
+        #automation-body label:has(> input[type=checkbox]) {
+            min-height: 44px; display: flex; flex-direction: row-reverse; align-items: center;
+            justify-content: flex-end; gap: .5rem; color: var(--text-main);
+        }
+        #automation-body :is(input:not([type=checkbox]), select, textarea) { min-height: 44px; min-width: 0; }
+        .automation-field-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
+        .automation-switches { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: .45rem; }
+        #automation-body fieldset { padding: .65rem; border: 1px solid var(--border-subtle); border-radius: var(--ui-radius); min-width: 0; }
+        #automation-body fieldset .form-group + .form-group { margin-top: .45rem; }
+        .automation-caption { color: var(--text-muted); font-size: .85em; overflow-wrap: anywhere; white-space: pre-wrap; }
+        #automation-footer { flex-shrink: 0; padding: .6rem 1rem; border-top: 1px solid var(--border-subtle); }
+        #automation-footer .modal-actions { margin: 0; padding: 0; border: 0; justify-content: space-between; flex-wrap: wrap; }
+        #automation-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; margin-inline-start: auto; gap: 8px; }
+        #automation-actions > .btn-primary { order: 1; }
+        #automation-feedback:not(:empty) { margin: 0 0 .45rem; max-height: 4.5rem; overflow: auto; }
+        :is(#automation-modal, #background-chat) .modal-btn { min-height: 44px; padding: .45rem .8rem; border-radius: var(--ui-radius); }
+        :is(#automation-modal, #background-chat) .modal-btn:disabled { opacity: .55; cursor: default; }
+        .contractor-profile-actions { display: flex; gap: 8px; align-items: stretch; }
+        .contractor-profile-actions > :first-child {
+            flex: 1;
+            min-width: 0;
+            text-align: left;
+            overflow-wrap: anywhere;
+        }
+
         /* Clear Cache Broom & Glow Animations */
         @keyframes broom-sweep {
             0% { transform: rotate(0deg) scale(1); }
@@ -1304,16 +1382,25 @@ export const createClientHTML = (nativeApplicationVersion) => `
                 <svg aria-hidden="true" viewBox="0 0 24 24" fill="none"><path d="M3 12h4l3-6 4 12 3-6h4M4.8 8A8 8 0 0 1 19 7M5 17a8 8 0 0 0 14-1" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
                 <span>${htmlText("mobile_lite_inner_life")}</span>
             </button>
-            <button class="tray-action-btn" id="btn-tray-schedules" style="display: none;">
+            <button class="tray-action-btn" id="btn-tray-schedules">
                 <svg viewBox="0 0 24 24"><path d="M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8zm.5-13H11v6l5.25 3.15.75-1.23-4.5-2.67z"/></svg>
                 <span>${htmlText("mobile_task_schedules")}</span>
+            </button>
+            <button class="tray-action-btn" id="btn-tray-contractors">
+                <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M10 4h4a2 2 0 0 1 2 2v1h3a2 2 0 0 1 2 2v3H3V9a2 2 0 0 1 2-2h3V6a2 2 0 0 1 2-2zm0 3h4V6h-4zm-7 7h7v2h4v-2h7v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+                <span>${htmlText("mobile_automation_contractors")}</span>
+            </button>
+            <button class="tray-action-btn" id="btn-tray-background">
+                <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 3h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-5l-4 4v-4H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm1 4v2h12V7zm0 4v2h8v-2z"/></svg>
+                <span>${htmlText('mobile_automation_background')}</span>
             </button>
             <button class="tray-action-btn" id="btn-tray-teams">
                 <svg viewBox="0 0 24 24"><path d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z"/></svg>
                 <span>${htmlText("mobile_team_workspaces")}</span>
             </button>
             <button class="tray-action-btn" id="btn-tray-mcp">
-                <svg viewBox="0 0 24 24"><path d="M16 7V3h-2v4h-4V3H8v4H6c-1.1 0-2 .9-2 2v5c0 3.31 2.69 6 6 6v3h4v-3c3.31 0 6-2.69 6-6V9c0-1.1-.9-2-2-2h-2zm0 7c0 2.21-1.79 4-4 4s-4-1.79-4-4V9h8v5z"/></svg>
+                <!-- MCP logo from the official Model Context Protocol Go SDK. -->
+                <svg aria-hidden="true" viewBox="0 0 180 180" style="fill:none" stroke="currentColor" stroke-width="12" stroke-linecap="round"><path d="M18 84.8528L85.8822 16.9706C95.2548 7.59798 110.451 7.59798 119.823 16.9706V16.9706C129.196 26.3431 129.196 41.5391 119.823 50.9117L68.5581 102.177"/><path d="M69.2652 101.47L119.823 50.9117C129.196 41.5391 144.392 41.5391 153.765 50.9117L154.118 51.2652C163.491 60.6378 163.491 75.8338 154.118 85.2063L92.7248 146.6C89.6006 149.724 89.6006 154.789 92.7248 157.913L105.331 170.52"/><path d="M102.853 33.9411L52.6482 84.1457C43.2756 93.5183 43.2756 108.714 52.6482 118.087V118.087C62.0208 127.459 77.2167 127.459 86.5893 118.087L136.794 67.8822"/></svg>
                 <span>${htmlText("mobile_mcp_servers")}</span>
             </button>
             <button class="tray-action-btn" id="btn-tray-directory">
@@ -1343,6 +1430,7 @@ export const createClientHTML = (nativeApplicationVersion) => `
             </div>
 
             <div class="header-right">
+                <button class="icon-btn" id="btn-background-sessions" style="display:none" hidden aria-label="${htmlText('mobile_automation_background')}"></button>
                 <button class="icon-btn btn-chat-empty" id="btn-header-new-chat" title="${htmlText("mobile_new_conversation_2")}">
                     <svg class="new-chat-glyph" viewBox="0 0 24 24"><path d="M21.99 6c0-1.1-.89-2-1.99-2H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h14l4 4-.01-18zM17 13h-4v4h-2v-4H7v-2h4V7h2v4h4v2z"/></svg>
                     <svg class="nomem-ghost" viewBox="-4 -4 32 32" aria-hidden="true">
@@ -1387,6 +1475,8 @@ export const createClientHTML = (nativeApplicationVersion) => `
                 </div>
             </div>
         </div>
+
+        ${automationPanels('background')}
 
         <section id="terminal-panel" hidden aria-label="${htmlText('mobile_lite_terminal')}">
             <div class="terminal-heading">
@@ -1777,6 +1867,23 @@ export const createClientHTML = (nativeApplicationVersion) => `
             <h2>${htmlText("global_harness_settings")}</h2>
             <div class="modal-body">
                 <button type="button" class="modal-btn btn-secondary" onclick="openAppearance()">${htmlText('mobile_appearance_title')}</button>
+                <div class="section-header">${htmlText('mobile_appearance_background')}</div>
+                <div class="form-group">
+                    <label for="cfg-background-file">${htmlText('mobile_appearance_background_png')}</label>
+                    <input id="cfg-background-file" type="file" accept="image/png,.png">
+                    <p id="cfg-background-status" class="appearance-hint" role="status" hidden></p>
+                    <div><button type="button" id="cfg-background-remove" class="modal-btn btn-secondary" disabled>${htmlText('mobile_appearance_background_remove')}</button></div>
+                </div>
+                <div class="form-row">
+                    <label class="form-group" for="cfg-background-blur">
+                        <span>${htmlText('mobile_appearance_background_blur')} · <output id="cfg-background-blur-value" for="cfg-background-blur"></output></span>
+                        <input id="cfg-background-blur" type="range" min="0" max="40" value="12">
+                    </label>
+                    <label class="form-group" for="cfg-background-transparency">
+                        <span>${htmlText('mobile_appearance_background_transparency')} · <output id="cfg-background-transparency-value" for="cfg-background-transparency"></output></span>
+                        <input id="cfg-background-transparency" type="range" min="0" max="100" value="65">
+                    </label>
+                </div>
                 <div class="section-header">${htmlText("mobile_user_identity")}</div>
                 <div class="form-row">
                     <div class="form-group">
@@ -1905,6 +2012,10 @@ export const createClientHTML = (nativeApplicationVersion) => `
                         <label>${htmlText("mobile_verbatim_messages_to_keep")}</label>
                         <input type="number" id="cfg-keep-verbatim-count" class="form-control" min="1">
                     </div>
+                    <div class="form-group">
+                        <label for="cfg-tool-output-lines">${htmlText("mobile_automation_output_lines")}</label>
+                        <input type="number" id="cfg-tool-output-lines" class="form-control" min="1">
+                    </div>
                 </div>
             </div>
             <div class="modal-actions">
@@ -1958,51 +2069,7 @@ export const createClientHTML = (nativeApplicationVersion) => `
         </div>
     </div>
 
-    <!-- SCHEDULES MODAL [/schedule] -->
-    <div id="schedule-modal" class="modal-overlay">
-        <div class="modal-dialog">
-            <h2>${htmlText("mobile_automated_task_schedules")}</h2>
-            <div class="modal-body">
-                <div class="section-header">${htmlText("mobile_create_new_schedule")}</div>
-                <div class="form-row">
-                    <div class="form-group">
-                        <label>${htmlText("agent_046")}</label>
-                        <select id="sched-agent-select" class="form-control"></select>
-                    </div>
-                    <div class="form-group">
-                        <label>${htmlText("mobile_time_24h_hh_mm")}</label>
-                        <input type="text" id="sched-time-input" class="form-control" placeholder="${htmlText('mobile_lite_schedule_time_example')}">
-                    </div>
-                </div>
-                <div class="form-row">
-                    <div class="form-group">
-                        <label>${htmlText("mobile_date_optional_yyyy_mm_dd")}</label>
-                        <input type="text" id="sched-date-input" class="form-control" placeholder="${htmlText('mobile_lite_schedule_date_example')}">
-                    </div>
-                    <div class="form-group">
-                        <label>${htmlText("mobile_repeat_cycle")}</label>
-                        <select id="sched-repeat-select" class="form-control">
-                            <option value="daily">${htmlText("mobile_daily")}</option>
-                            <option value="weekly">${htmlText("mobile_weekly")}</option>
-                            <option value="monthly">${htmlText("mobile_monthly")}</option>
-                            <option value="annually">${htmlText("mobile_annually")}</option>
-                        </select>
-                    </div>
-                </div>
-                <div class="form-group">
-                    <label>${htmlText("mobile_task_prompt")}</label>
-                    <textarea id="sched-prompt-input" class="form-control" placeholder="${htmlText("mobile_e_g_research_the_morning_tech_news_and")}"></textarea>
-                </div>
-                <button class="modal-btn btn-primary" id="btn-create-schedule" style="width: 100%; margin-top: 4px;">${htmlText("mobile_add_task_routine")}</button>
-
-                <div class="section-header" style="margin-top: 1.2rem;">${htmlText("mobile_active_scheduled_routines")}</div>
-                <div id="sched-list" style="display: flex; flex-direction: column; gap: 6px; min-height: 40px;"></div>
-            </div>
-            <div class="modal-actions">
-                <button class="modal-btn btn-secondary" onclick="closeModals()">${htmlText("mobile_close")}</button>
-            </div>
-        </div>
-    </div>
+    ${automationPanels()}
 
     <!-- TEAMS MODAL [F1] -->
     <div id="teams-modal" class="modal-overlay">
@@ -2159,6 +2226,11 @@ export const createClientHTML = (nativeApplicationVersion) => `
             });
         }
     // --- REACT NATIVE IPC RELAY LAYER ---
+    const canEmbedYouTube = ${enableYouTube};
+    const appWebView = window.ReactNativeWebView && {
+        // Authenticate top-page messages even on Android's legacy JavaScript interface.
+        postMessage: message => window.ReactNativeWebView?.postMessage(${JSON.stringify(webViewToken)} + message),
+    };
     let bridgeListeners = [];
 
     // --- ZERO-DEPENDENCY SYNTH SOUND EFFECTS & HAPTICS ---
@@ -2179,7 +2251,7 @@ export const createClientHTML = (nativeApplicationVersion) => `
     function vibrateSend(hold = false) {
         const duration = hold ? 160 : 65;
         if (navigator.vibrate?.(duration)) return;
-        window.ReactNativeWebView?.postMessage(JSON.stringify({ type: '_send_vibration', hold }));
+        appWebView?.postMessage(JSON.stringify({ type: '_send_vibration', hold }));
     }
 
     const soundFX = {
@@ -2262,8 +2334,8 @@ export const createClientHTML = (nativeApplicationVersion) => `
                 if (path) window.electronAPI.sendToBridge({ action: "set_directory", path: path.trim() });
             },
             openExternal: (url) => {
-                if (window.ReactNativeWebView && window.ReactNativeWebView.postMessage) {
-                    window.ReactNativeWebView.postMessage(JSON.stringify({ type: "_open_url", url: url }));
+                if (appWebView && appWebView.postMessage) {
+                    appWebView.postMessage(JSON.stringify({ type: "_open_url", url: url }));
                 } else {
                     window.open(url, '_blank');
                 }
@@ -2279,8 +2351,8 @@ export const createClientHTML = (nativeApplicationVersion) => `
                 };
             },
             sendToBridge: (payload) => {
-                if (window.ReactNativeWebView && window.ReactNativeWebView.postMessage) {
-                    window.ReactNativeWebView.postMessage(JSON.stringify(payload));
+                if (appWebView && appWebView.postMessage) {
+                    appWebView.postMessage(JSON.stringify(payload));
                 }
             }
         };
@@ -2704,7 +2776,7 @@ export const createClientHTML = (nativeApplicationVersion) => `
         }
 
         function sendUIHaptic(hold = false) {
-            window.ReactNativeWebView?.postMessage(JSON.stringify({ type: '_ui_haptic', hold }));
+            appWebView?.postMessage(JSON.stringify({ type: '_ui_haptic', hold }));
         }
         function pressFeedback(event) {
             if (!event.isTrusted || event.isPrimary === false || event.button > 0) return;
@@ -2909,6 +2981,8 @@ export const createClientHTML = (nativeApplicationVersion) => `
             if (window.visualViewport) {
                 const vh = window.visualViewport.height;
                 const offsetTop = window.visualViewport.offsetTop || 0;
+                document.documentElement.style.setProperty('--automation-viewport-height', vh + 'px');
+                document.documentElement.style.setProperty('--automation-viewport-top', offsetTop + 'px');
                 for (const surface of document.querySelectorAll('#app-main, #mobile-ide')) {
                     surface.style.height = vh + 'px';
                     surface.style.top = offsetTop + 'px';
@@ -2934,7 +3008,7 @@ export const createClientHTML = (nativeApplicationVersion) => `
 
         // Prevent root document bounce/pull from lifting the entry dock
         document.addEventListener('touchmove', (e) => {
-            if (!e.target.closest('#chat-container') && 
+            if (!e.target.closest('#chat-container, #background-transcript, #background-pending, #background-interject, #automation-feedback') &&
                 !e.target.closest('.modal-body') && 
                 !e.target.closest('.sidebar-scroll') && 
                 !e.target.closest('.dropdown-agents-list') && 
@@ -3103,7 +3177,7 @@ export const createClientHTML = (nativeApplicationVersion) => `
         }
 
         function openMcpModal() {
-            window.ReactNativeWebView?.postMessage(JSON.stringify({ type: '_mcp_editor' }));
+            appWebView?.postMessage(JSON.stringify({ type: '_mcp_editor' }));
         }
 
         // Header Agent Dropdown with Long-Press Default Setting
@@ -3591,7 +3665,7 @@ export const createClientHTML = (nativeApplicationVersion) => `
 
                     case "log":
                         if (!routeTerminalLog(msg) && msg.content) {
-                            window.ReactNativeWebView?.postMessage(JSON.stringify({ type: '_engine_log', text: msg.content }));
+                            appWebView?.postMessage(JSON.stringify({ type: '_engine_log', text: msg.content }));
                         }
                         break;
 
@@ -3725,6 +3799,10 @@ export const createClientHTML = (nativeApplicationVersion) => `
                         appendTerminalSummary(msg);
                         break;
 
+                    case "tool_preview":
+                        receiveToolPreview(msg);
+                        break;
+
                     case "tool_result":
                     case "tool_error":
                         finishToolRow(msg);
@@ -3755,6 +3833,7 @@ export const createClientHTML = (nativeApplicationVersion) => `
                             updateNewChatButtonState();
                         }
                         updateStatusBar(msg);
+                        updateAutomationScope(msg.team, msg.session_id);
                         chatWorkspace = msg.workspace || msg.cwd || chatWorkspace;
                         updateIDEWorkspace(msg.workspace || msg.cwd);
                         renderTurnQueue(msg);
@@ -3859,8 +3938,13 @@ export const createClientHTML = (nativeApplicationVersion) => `
                         renderDrawerRecents();
                         break;
 
-                    case "schedules_data":
-                        renderSchedulesList(msg.tasks || []);
+                    case "automation_reply":
+                    case "background_changed":
+                    case "background_notice":
+                    case "background_open":
+                    case "schedule_proposal":
+                    case "schedule_proposal_cancelled":
+                        receiveAutomation(msg);
                         break;
 
                     case "team_git_install_result":
@@ -3951,7 +4035,7 @@ export const createClientHTML = (nativeApplicationVersion) => `
         function receiveVoiceState(msg) {
             dictationEnabled = msg.dictation === true;
             speakingAgents = new Set(msg.speech || []);
-            for (const button of chatContainer.querySelectorAll('.message-voice')) {
+            for (const button of document.querySelectorAll('#chat-container .message-voice, #background-transcript .message-voice')) {
                 button.hidden = !speakingAgents.has(button.dataset.agent);
             }
             const status = document.getElementById('voice-dictation-status');
@@ -3970,7 +4054,7 @@ export const createClientHTML = (nativeApplicationVersion) => `
             let button;
             if (msg.pending) {
                 const text = msg.text.trim();
-                const buttons = Array.from(chatContainer.querySelectorAll('.message-voice'));
+                const buttons = Array.from(document.querySelectorAll('#chat-container .message-voice, #background-transcript .message-voice'));
                 button = msg.bubble ? buttons.find(item => item.dataset.voiceBubble === msg.bubble) :
                     buttons.reverse().find(item => item.dataset.agent === msg.agent && item.voiceBody.voiceText.trim().startsWith(text));
                 if (!button) return;
@@ -3991,7 +4075,7 @@ export const createClientHTML = (nativeApplicationVersion) => `
         try { voiceEnabled = localStorage.getItem(voicePreference) === 'on'; } catch (_) {}
         function syncVoiceEnabled() {
             voiceSwitch.setAttribute('aria-checked', String(voiceEnabled));
-            window.ReactNativeWebView?.postMessage(JSON.stringify({ type: '_voice_enabled', enabled: voiceEnabled }));
+            appWebView?.postMessage(JSON.stringify({ type: '_voice_enabled', enabled: voiceEnabled }));
         }
         voiceSwitch.onclick = () => {
             voiceEnabled = !voiceEnabled;
@@ -4001,7 +4085,7 @@ export const createClientHTML = (nativeApplicationVersion) => `
         syncVoiceEnabled();
         document.getElementById('btn-tray-voice').onclick = () => {
             toggleDrawer(false);
-            window.ReactNativeWebView?.postMessage(JSON.stringify({ type: '_voice_open' }));
+            appWebView?.postMessage(JSON.stringify({ type: '_voice_open' }));
         };
 
         function refreshAgentBubbleColors() {
@@ -4032,10 +4116,12 @@ export const createClientHTML = (nativeApplicationVersion) => `
             return chatContainer.scrollHeight - chatContainer.scrollTop - chatContainer.clientHeight < 85;
         }
 
-        function createChatBubble(role, sender, color) {
-            hideWelcomeHero();
-            isChatEmpty = false;
-            updateNewChatButtonState();
+        function createChatBubble(role, sender, color, surface = chatContainer) {
+            if (surface === chatContainer) {
+                hideWelcomeHero();
+                isChatEmpty = false;
+                updateNewChatButtonState();
+            }
             const block = document.createElement('article');
             const user = role === 'user';
             block.className = 'message-block ' + (user ? 'user-block' : 'ai-block');
@@ -4066,7 +4152,7 @@ export const createClientHTML = (nativeApplicationVersion) => `
                 play.setAttribute('aria-label', play.title);
                 play.onclick = () => {
                     if (play.getAttribute('aria-busy') === 'true') return;
-                    window.ReactNativeWebView?.postMessage(JSON.stringify({
+                    appWebView?.postMessage(JSON.stringify({
                         type: '_voice_play', agent: sender, text: body.voiceText, bubble: play.dataset.voiceBubble,
                     }));
                 };
@@ -4074,7 +4160,7 @@ export const createClientHTML = (nativeApplicationVersion) => `
 
             card.append(head, body);
             block.appendChild(card);
-            chatContainer.appendChild(block);
+            surface.appendChild(block);
             return body;
         }
 
@@ -4203,6 +4289,7 @@ export const createClientHTML = (nativeApplicationVersion) => `
 
         // --- ATTACHMENT SYSTEM ---
         let pendingAttachments = [];
+        let attachmentSequence = 0;
 
         const filePickerInput = document.getElementById('file-picker-input');
         const pendingAttachmentsBar = document.getElementById('pending-attachments-bar');
@@ -4211,20 +4298,21 @@ export const createClientHTML = (nativeApplicationVersion) => `
             defaultExt = defaultExt || '.jpg';
             let name = originalName || 'file';
             let clean = name.replace(/[^a-zA-Z0-9._-]/g, '_');
-            const timestamp = Date.now();
+            const suffix = '_' + Date.now() + '_' + (++attachmentSequence);
             const dotIdx = clean.lastIndexOf('.');
             if (dotIdx !== -1 && dotIdx < clean.length - 1) {
                 const baseName = clean.substring(0, dotIdx);
                 const ext = clean.substring(dotIdx);
-                return baseName + '_' + timestamp + ext;
+                return baseName + suffix + ext;
             }
-            return clean + '_' + timestamp + defaultExt;
+            return clean + suffix + defaultExt;
         }
 
         function handleSelectedFiles(files) {
             if (!files || files.length === 0) return;
             Array.from(files).forEach(file => {
                 const reader = new FileReader();
+                reader.onerror = () => showNotice(${scriptText("mobile_lite_attachment_failed")}, true);
                 reader.onload = (e) => {
                     let fallbackExt = '.jpg';
                     if (file.type) {
@@ -4333,7 +4421,7 @@ export const createClientHTML = (nativeApplicationVersion) => `
         let sendPress = null;
         let suppressSendClick = false;
         function voiceHold(phase) {
-            window.ReactNativeWebView?.postMessage(JSON.stringify({ type: '_voice_hold', phase }));
+            appWebView?.postMessage(JSON.stringify({ type: '_voice_hold', phase }));
         }
         sendButton.addEventListener('pointerdown', event => {
             if (event.isPrimary === false || event.button !== 0 || sendPress) return;
@@ -4419,8 +4507,8 @@ export const createClientHTML = (nativeApplicationVersion) => `
                 sendToBridge({ action: "set_mode", mode: "INTERMEDIATE" });
             } else if (currentAgentMode === "INTERMEDIATE") {
                 // Step 2: SEMI-AUTO -> FULL-AUTO (Biometrics strictly required!)
-                if (window.ReactNativeWebView && window.ReactNativeWebView.postMessage) {
-                    window.ReactNativeWebView.postMessage(JSON.stringify({ type: "_request_full_auto_auth" }));
+                if (appWebView && appWebView.postMessage) {
+                    appWebView.postMessage(JSON.stringify({ type: "_request_full_auto_auth" }));
                 }
             } else {
                 // Step 3: FULL-AUTO -> SAFE (Drop permissions immediately, no biometrics required)
@@ -4475,143 +4563,6 @@ export const createClientHTML = (nativeApplicationVersion) => `
             document.getElementById('btn-save-agent').disabled = false;
             document.getElementById('btn-delete-agent').disabled = false;
         }
-
-        let currentlyEditingTaskId = null;
-        let lastLoadedSchedules = [];
-
-        function resetScheduleForm() {
-            currentlyEditingTaskId = null;
-            const timeEl = document.getElementById('sched-time-input');
-            const dateEl = document.getElementById('sched-date-input');
-            const promptEl = document.getElementById('sched-prompt-input');
-            const btnEl = document.getElementById('btn-create-schedule');
-            if (timeEl) timeEl.value = '';
-            if (dateEl) dateEl.value = '';
-            if (promptEl) promptEl.value = '';
-            if (btnEl) btnEl.innerText = ${scriptText("mobile_add_task_routine")};
-        }
-
-        function renderSchedulesList(tasks) {
-            lastLoadedSchedules = tasks || [];
-            const listEl = document.getElementById('sched-list');
-            if (!listEl) return;
-            listEl.innerHTML = '';
-
-            const visibleTasks = lastLoadedSchedules.filter(t => t.id !== currentlyEditingTaskId);
-
-            if (!visibleTasks || visibleTasks.length === 0) {
-                listEl.innerHTML = '<div style="color: var(--text-dim); font-size: 0.8rem; padding: 6px 0;">' +
-                    (currentlyEditingTaskId ? ${scriptText('mobile_lite_schedule_editing')} : ${scriptText('mobile_lite_schedule_empty')}) +
-                    '</div>';
-                return;
-            }
-
-            visibleTasks.forEach(t => {
-                const row = document.createElement('div');
-                row.style.cssText = 'background: var(--bg-card); border: 1px solid var(--border-subtle); border-radius: 8px; padding: 8px 10px; display: flex; justify-content: space-between; align-items: center; gap: 8px; cursor: pointer; transition: all 0.2s ease;';
-
-                const info = document.createElement('div');
-                info.style.cssText = 'flex: 1; overflow: hidden; display: flex; flex-direction: column; gap: 2px;';
-
-                const headerLine = document.createElement('div');
-                headerLine.style.cssText = 'display: flex; align-items: center; gap: 6px; font-size: 0.78rem; font-weight: 700; font-family: var(--font-mono);';
-                const agentCol = getAgentColor(t.agent_name);
-                const repeatLabels = {
-                    daily: ${scriptText('mobile_daily')}, weekly: ${scriptText('mobile_weekly')},
-                    monthly: ${scriptText('mobile_monthly')}, annually: ${scriptText('mobile_annually')},
-                };
-                const repeatCap = window.electronAPI.escapeHtml(repeatLabels[t.repeat] || repeatLabels.daily);
-                headerLine.innerHTML = '<span style="color:' + agentCol + ';">@' + window.electronAPI.escapeHtml(t.agent_name) + '</span>' +
-                    '<span style="color: var(--brand-yellow);">⏰ ' + window.electronAPI.escapeHtml(t.time_str) + '</span>' +
-                    '<span style="color: var(--text-dim); font-size: 0.72rem;">[' + repeatCap + (t.date_str ? ' • ' + window.electronAPI.escapeHtml(t.date_str) : '') + ']</span>' +
-                    '<span style="font-size: 0.7rem; color: var(--brand-teal); margin-left: auto;">${htmlText("mobile_edit")}</span>';
-
-                const promptLine = document.createElement('div');
-                promptLine.style.cssText = 'color: var(--text-muted); font-size: 0.75rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;';
-                promptLine.innerText = t.prompt;
-
-                info.appendChild(headerLine);
-                info.appendChild(promptLine);
-
-                // Tapping task row populates form and pops it from visible list
-                row.onclick = (e) => {
-                    if (e.target.closest('.sched-del-btn')) return;
-                    currentlyEditingTaskId = t.id;
-
-                    const agentSelect = document.getElementById('sched-agent-select');
-                    const timeInput = document.getElementById('sched-time-input');
-                    const dateInput = document.getElementById('sched-date-input');
-                    const repeatSelect = document.getElementById('sched-repeat-select');
-                    const promptInput = document.getElementById('sched-prompt-input');
-                    const btn = document.getElementById('btn-create-schedule');
-
-                    if (agentSelect) agentSelect.value = t.agent_name;
-                    if (timeInput) timeInput.value = t.time_str || '';
-                    if (dateInput) dateInput.value = t.date_str || '';
-                    if (repeatSelect) repeatSelect.value = t.repeat || 'daily';
-                    if (promptInput) promptInput.value = t.prompt || '';
-                    if (btn) btn.innerText = ${scriptText("mobile_save_changes_to_task")};
-
-                    renderSchedulesList(lastLoadedSchedules);
-                    if (promptInput) promptInput.focus();
-                };
-
-                const delBtn = document.createElement('button');
-                delBtn.className = 'modal-btn btn-secondary sched-del-btn';
-                delBtn.style.cssText = 'padding: 3px 6px; font-size: 0.72rem; color: var(--brand-red); flex-shrink: 0;';
-                delBtn.innerText = '🗑️';
-                delBtn.title = ${scriptText("mobile_delete_schedule")};
-                delBtn.onclick = (e) => {
-                    e.stopPropagation();
-                    if (currentlyEditingTaskId === t.id) resetScheduleForm();
-                    sendToBridge({ action: "delete_schedule", id: t.id });
-                };
-
-                row.appendChild(info);
-                row.appendChild(delBtn);
-                listEl.appendChild(row);
-            });
-        }
-
-        function openSchedulesModal() {
-            resetScheduleForm();
-            const select = document.getElementById('sched-agent-select');
-            select.innerHTML = '';
-            cachedAgents.forEach(a => {
-                const opt = document.createElement('option');
-                opt.value = a.name;
-                opt.innerText = a.name;
-                select.appendChild(opt);
-            });
-            sendToBridge({ action: "get_schedules" });
-            document.getElementById('schedule-modal').style.display = 'flex';
-        }
-
-        document.getElementById('btn-create-schedule').onclick = () => {
-            const agent = document.getElementById('sched-agent-select').value;
-            const time_str = document.getElementById('sched-time-input').value.trim();
-            const date_str = document.getElementById('sched-date-input').value.trim();
-            const repeat = document.getElementById('sched-repeat-select').value;
-            const prompt_text = document.getElementById('sched-prompt-input').value.trim();
-
-            if (!time_str || !prompt_text) {
-                alert(${scriptText("mobile_please_provide_both_a_scheduled_time_and_a")});
-                return;
-            }
-
-            // If editing, delete original task from backend only now that user is committing changes
-            if (currentlyEditingTaskId) {
-                sendToBridge({ action: "delete_schedule", id: currentlyEditingTaskId });
-            }
-
-            const scheduleCommand = '/schedule ' + agent + ' ' + time_str + (date_str ? ' ' + date_str : '') + ' ' + repeat + ' ' + prompt_text;
-            sendToBridge({ action: "input", text: scheduleCommand });
-
-            resetScheduleForm();
-            setTimeout(() => {
-                sendToBridge({ action: "get_schedules" });
-            }, 200);
-        };
 
         function updateAuthButtonVisibility(presetValue) {
             const oauth = presetValue === 'https://chatgpt.com/backend-api/codex';
@@ -4878,6 +4829,7 @@ export const createClientHTML = (nativeApplicationVersion) => `
             tool_display: 'cfg-tool-display',
             tool_result_visibility: 'cfg-tool-vis',
             keep_verbatim_count: 'cfg-keep-verbatim-count',
+            tool_output_context_lines: 'cfg-tool-output-lines',
             embedding_provider: 'cfg-embedding-provider',
             embedding_model: 'cfg-embedding-model',
             embedding_base_url: 'cfg-embedding-url',
@@ -4915,6 +4867,7 @@ export const createClientHTML = (nativeApplicationVersion) => `
         let activeInteraction = null;
 
         function showToolModal(msg) {
+            if (activeInteraction?.call_id === msg.call_id || interactionQueue.some(item => item.call_id === msg.call_id)) return;
             interactionQueue.push(msg);
             advanceInteraction();
         }
@@ -4940,7 +4893,8 @@ export const createClientHTML = (nativeApplicationVersion) => `
             inputBox.style.display = clarification ? 'block' : 'none';
             details.style.display = clarification ? 'none' : 'block';
             details.replaceChildren();
-            if (!clarification && !renderEditPreview(details, msg.tool_name, msg.arguments, msg.before, true)) {
+            if (!clarification && !renderContractorApproval(details, msg.tool_name, msg.arguments || {}) &&
+                !renderEditPreview(details, msg.tool_name, msg.arguments, msg.before, true)) {
                 const args = msg.arguments || {};
                 const pertinent = Object.fromEntries(Object.entries(args).filter(([key]) => key !== 'input'));
                 activityText(details, JSON.stringify(pertinent, null, 2), 'pre');
@@ -4982,7 +4936,8 @@ export const createClientHTML = (nativeApplicationVersion) => `
             sendToBridge({
                 action: 'tool_response', call_id: msg.call_id, approved, response,
             });
-            toolDecision(msg, approved);
+            if (msg.background) requestBackground();
+            else toolDecision(msg, approved);
             cancelInteraction(msg.call_id);
         }
 
@@ -4994,8 +4949,9 @@ export const createClientHTML = (nativeApplicationVersion) => `
         });
         document.getElementById('btn-reject').onclick = () => finishInteraction(false);
         document.getElementById('btn-modal-abort').onclick = () => {
+            const background = activeInteraction?.background;
             finishInteraction(false);
-            sendToBridge({ action: 'abort' });
+            if (!background) sendToBridge({ action: 'abort' });
         };
 
         // --- FIND & REPLACE CONTROLLER ---
@@ -5098,6 +5054,7 @@ export const createClientHTML = (nativeApplicationVersion) => `
         ${innerLifeView()}
         ${ideView()}
         ${appearanceView()}
+        ${automationView()}
         ${liteCommands()}
     </script>
 <script>const desktopDisplayLabel = ${scriptText("mobile_lite_tool_display")};
@@ -5240,6 +5197,28 @@ export const createClientHTML = (nativeApplicationVersion) => `
     });
 
     const composer = document.getElementById('chat-input');
+    const dropZone = document.getElementById('input-capsule-dropzone');
+    const isFileDrag = event => Array.from(event.dataTransfer?.types || []).includes('Files');
+    for (const type of ['dragenter', 'dragover']) {
+        document.addEventListener(type, event => {
+            if (!isFileDrag(event)) return;
+            event.preventDefault();
+            event.dataTransfer.dropEffect = 'copy';
+            dropZone.classList.add('drag-over');
+        });
+    }
+    document.addEventListener('dragleave', event => {
+        if (!event.relatedTarget) dropZone.classList.remove('drag-over');
+    });
+    document.addEventListener('drop', event => {
+        dropZone.classList.remove('drag-over');
+        const files = event.dataTransfer?.files;
+        if (!files?.length && !isFileDrag(event)) return;
+        event.preventDefault();
+        if (!files?.length) return;
+        handleSelectedFiles(files);
+        composer.focus();
+    });
     const send = document.getElementById('btn-send');
     send.setAttribute('aria-keyshortcuts', 'Meta+Enter Control+Enter');
     composer.addEventListener('keydown', event => {
