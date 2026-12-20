@@ -29,7 +29,7 @@ test('the isolated Voice panel designs, replays, accepts, and saves using privat
     let finishDraft;
     let holdDraft = false;
     const config = { ok: true, team: 'alpha', agents: ['Rita'], active_agent: 'Rita',
-        fedvoice_connection: { endpoint: 'https://fedvoice.invalid', has_key: true } };
+        voxfederaide_connection: { endpoint: 'https://voxfederaide.invalid', has_key: true } };
     const voice = createVoicePanel({
         window: { isDestroyed: () => false }, t: uiText, escape: String,
         formField: field => '[' + field.label + ']', blockNavigation() {}, isSameFrame: event => event.trusted,
@@ -59,7 +59,7 @@ test('the isolated Voice panel designs, replays, accepts, and saves using privat
     await act('reference', {});
     await act('elevenlabs-reference', {});
     assert.equal(requests.length, 0);
-    const inputs = { endpoint: 'https://fedvoice.invalid', api_key: 'private-key', sample: 'Hello', instructions: 'Warm and measured' };
+    const inputs = { endpoint: 'https://voxfederaide.invalid', api_key: 'private-key', sample: 'Hello', instructions: 'Warm and measured' };
     await act('generate', inputs, false);
     assert.equal(requests.length, 0);
     await act('generate', inputs);

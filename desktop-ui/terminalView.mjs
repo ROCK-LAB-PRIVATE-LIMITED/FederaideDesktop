@@ -87,6 +87,7 @@ export const terminalView = () => `
             terminalClosing = false;
             terminalPanel.style.pointerEvents = '';
             terminalPanel.hidden = false;
+            if (typeof renderBackgroundActivity === 'function') renderBackgroundActivity();
             appWebView?.postMessage(JSON.stringify({ type: '_terminal_visibility', visible: true }));
             setTerminalFullscreen(fullscreen, entering);
             if (!shell) {
@@ -156,6 +157,7 @@ export const terminalView = () => `
                 appMain.classList.remove('terminal-mode');
                 terminalPanel.classList.remove('terminal-expanded');
                 appMain.appendChild(terminalPanel);
+                if (typeof renderBackgroundActivity === 'function') renderBackgroundActivity();
             };
             const motion = animateTerminal([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(12px) scale(.98)' }]);
             if (motion) motion.finished.then(finish, () => {});

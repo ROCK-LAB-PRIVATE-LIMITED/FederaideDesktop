@@ -6,7 +6,7 @@ const { modelFor } = require('./desktop-whisper');
 
 const voiceURL = 'federaide://secure/voice';
 const voiceLabURL = 'https://elevenlabs.io/app/voice-lab';
-const voiceTabs = { fedvoice: 'mobile_voice_fedvoice_speech', speech: 'mobile_voice_elevenlabs_speech', dictation: 'mobile_voice_dictation' };
+const voiceTabs = { voxfederaide: 'mobile_voice_voxfederaide_speech', speech: 'mobile_voice_elevenlabs_speech', dictation: 'mobile_voice_dictation' };
 const flags = ['speech_enabled', 'sentences', 'auto', 'affect'];
 const textFields = ['endpoint', 'account', 'ca_path', 'model', 'voice', 'language', 'api_key'];
 
@@ -49,12 +49,12 @@ function voicePreferences(directory) {
 function voiceProfile(config, agent, tab, provider, local) {
     const speech = config.speech?.[agent] || {};
     const dictation = config.dictation?.[agent] || {};
-    const shared = config.fedvoice_connection || {};
+    const shared = config.voxfederaide_connection || {};
     const routes = config.speech_routes?.[agent] || {};
-    if (tab === 'fedvoice') {
-        return { endpoint: config.fedvoice_default, ...shared, ...routes.fedvoice,
-            ...(speech.provider === 'fedvoice' && !speech.disabled ? speech : {}),
-            provider: 'fedvoice', speech_enabled: speech.provider === 'fedvoice' && !speech.disabled };
+    if (tab === 'voxfederaide') {
+        return { endpoint: config.voxfederaide_default, ...shared, ...routes.voxfederaide,
+            ...(speech.provider === 'voxfederaide' && !speech.disabled ? speech : {}),
+            provider: 'voxfederaide', speech_enabled: speech.provider === 'voxfederaide' && !speech.disabled };
     }
     if (tab === 'speech') {
         return { endpoint: 'https://api.elevenlabs.io', has_key: !!config.elevenlabs_shared_key, ...routes.elevenlabs,
@@ -63,7 +63,7 @@ function voiceProfile(config, agent, tab, provider, local) {
     }
     const choice = provider ?? (local ? 'whisper' : dictation.provider || '');
     if (choice === 'whisper') return { provider: choice, size: local?.size || 'small', language: local?.language || 'en' };
-    return { ...(choice === 'fedvoice' ? { endpoint: config.fedvoice_default, ...shared } : {}),
+    return { ...(choice === 'voxfederaide' ? { endpoint: config.voxfederaide_default, ...shared } : {}),
         ...(config.dictation_routes?.[agent]?.[choice] || {}), ...(dictation.provider === choice ? dictation : {}),
         provider: choice };
 }
@@ -115,13 +115,13 @@ function createVoicePanel(deps) {
         const toggle = (name, label, checked = p[name]) => field(name, label, { type: 'checkbox', value: '1', checked });
         const key = label => field('api_key', label, { type: 'password', placeholder: p.has_key || p.provider === 'elevenlabs' && state.config.elevenlabs_shared_key ?
             t('mobile_voice_key_saved') : '' });
-        const fedvoice = p.provider === 'fedvoice', lab = p.provider === 'elevenlabs';
+        const voxfederaide = p.provider === 'voxfederaide', lab = p.provider === 'elevenlabs';
         const speech = state.tab !== 'dictation';
         const whisperModel = p.provider === 'whisper';
         let fields = field('agent', 'mobile_voice_agent', { value: state.agent, options: state.config.agents.map(name => [name, name]) }) +
             '<nav>' + Object.entries(voiceTabs).map(([name, label]) => button(label, name, ' aria-pressed="' + (state.tab === name) + '"')).join('') + '</nav>';
         if (!speech) fields += field('provider', 'mobile_voice_dictation', { options: [
-            ['', t('mobile_voice_off')], ['whisper', t('mobile_voice_whisper')], ['elevenlabs', t('mobile_voice_elevenlabs')], ['fedvoice', t('mobile_voice_fedvoice')],
+            ['', t('mobile_voice_off')], ['whisper', t('mobile_voice_whisper')], ['elevenlabs', t('mobile_voice_elevenlabs')], ['voxfederaide', t('mobile_voice_voxfederaide')],
         ] });
         if (whisperModel) {
             fields += '<p>' + escape(t('mobile_voice_whisper_info')) + '</p>' +
@@ -130,23 +130,23 @@ function createVoicePanel(deps) {
                     ['en', t('mobile_voice_whisper_english')], ['auto', t('mobile_voice_whisper_multilingual')],
                 ] }) + button('mobile_voice_whisper_download', 'download');
         }
-        if (fedvoice || (lab && speech)) fields += field('endpoint', 'mobile_voice_endpoint');
-        if (fedvoice) fields += field('account', 'mobile_voice_fedvoice_account') + field('ca_path', 'mobile_voice_cert_path') +
+        if (voxfederaide || (lab && speech)) fields += field('endpoint', 'mobile_voice_endpoint');
+        if (voxfederaide) fields += field('account', 'mobile_voice_voxfederaide_account') + field('ca_path', 'mobile_voice_cert_path') +
             field('language', speech ? 'mobile_voice_speech_language' : 'mobile_voice_dictation_language');
-        if (fedvoice || lab) fields += key(lab && !speech ? 'mobile_voice_team_key' : 'mobile_voice_key');
+        if (voxfederaide || lab) fields += key(lab && !speech ? 'mobile_voice_team_key' : 'mobile_voice_key');
         if (lab) {
             fields += field('model', 'mobile_voice_model', { placeholder: speech ? 'eleven_v4_turbo' : 'scribe_v2' });
             if (p.has_key || state.config.elevenlabs_shared_key) fields += toggle('purge',
                 speech ? 'mobile_voice_clear_key' : 'mobile_voice_clear_team_key', false);
         }
         if (speech) {
-            fields += toggle('speech_enabled', fedvoice ? 'mobile_voice_use_for_agent' : 'mobile_voice_use_elevenlabs_for_agent') +
-                toggle('auto', 'mobile_voice_auto') + toggle('affect', fedvoice ? 'mobile_voice_guidance' : 'mobile_voice_affect') +
+            fields += toggle('speech_enabled', voxfederaide ? 'mobile_voice_use_for_agent' : 'mobile_voice_use_elevenlabs_for_agent') +
+                toggle('auto', 'mobile_voice_auto') + toggle('affect', voxfederaide ? 'mobile_voice_guidance' : 'mobile_voice_affect') +
                 toggle('sentences', 'mobile_voice_by_paragraph');
         }
         if (lab && speech) fields += field('voice', 'mobile_voice_eleven_id', { placeholder: t('mobile_voice_automatic') }) +
             button('mobile_voice_design', 'voice-lab');
-        if (fedvoice && speech) {
+        if (voxfederaide && speech) {
             fields += '<input type="hidden" name="voice" value="' + escape(p.voice) + '">' +
                 field('instructions', 'mobile_voice_design_instructions', { multiline: true, rows: 3, maxLength: 1000 }) +
                 field('sample', 'mobile_voice_design_sample', { multiline: true, rows: 3, maxLength: 1000, value: t('mobile_voice_preview_sample') }) +
@@ -192,7 +192,7 @@ function createVoicePanel(deps) {
             if (state.config.agents.includes(values.agent)) state.agent = values.agent;
             state.tab = Object.hasOwn(voiceTabs, operation) ? operation : state.tab;
             state.provider = !changingAgent && operation === 'change' && state.tab === 'dictation' &&
-                ['', 'whisper', 'elevenlabs', 'fedvoice'].includes(values.provider) ? values.provider : undefined;
+                ['', 'whisper', 'elevenlabs', 'voxfederaide'].includes(values.provider) ? values.provider : undefined;
             state.modelSelection = null;
             return render(state);
         }
@@ -252,7 +252,7 @@ function createVoicePanel(deps) {
                 }
                 return;
             }
-            if (state.tab !== 'fedvoice' || operation === 'download') return;
+            if (state.tab !== 'voxfederaide' || operation === 'download') return;
             if (!active()) return;
             const sample = String(values.sample || '').trim();
             const instructions = String(values.instructions || '').trim();
@@ -328,7 +328,7 @@ function createVoicePanel(deps) {
                     contextIsolation: true, nodeIntegration: false, autoplayPolicy: 'no-user-gesture-required' },
             });
             const agent = config.active_agent || config.agents[0];
-            const state = panel = { config, modal, agent, tab: config.speech?.[agent]?.provider === 'elevenlabs' ? 'speech' : 'fedvoice' };
+            const state = panel = { config, modal, agent, tab: config.speech?.[agent]?.provider === 'elevenlabs' ? 'speech' : 'voxfederaide' };
             blockNavigation(modal);
             modal.on('closed', () => { if (panel === state) { panel = null; cancel(state); } });
             modal.once('ready-to-show', () => modal.show());

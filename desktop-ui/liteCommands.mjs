@@ -20,6 +20,8 @@ export const liteCommands = () => `
             [['/agents'], ${scriptText('mobile_lite_agents')}, () => {
                 renderHeaderAgentDropdown('');
                 headerAgentDropdown.classList.add('open');
+                (dropdownAgentsList.querySelector('.dropdown-agent-item.active') ||
+                    dropdownAgentsList.querySelector('.dropdown-agent-item'))?.focus();
             }],
             [['/select', '/select_agent'], ${scriptText('mobile_lite_select_agent')}, arg => {
                 if (!arg) return false;

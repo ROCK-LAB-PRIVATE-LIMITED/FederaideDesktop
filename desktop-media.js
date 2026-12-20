@@ -40,9 +40,28 @@
     }
 
     function stop(capture) {
+        clearInterval(capture.spectrumTimer);
         capture.stream?.getTracks().forEach(track => track.stop());
         capture.context?.close().catch(() => {});
         if (capture.timer) clearTimeout(capture.timer);
+    }
+
+    function watchRecordingSpectrum(capture, analyser) {
+        const bins = new Uint8Array(analyser.frequencyBinCount);
+        const binScale = analyser.fftSize / capture.context.sampleRate;
+        const edges = Array.from({ length: waterfallBandCount + 1 }, (_, band) =>
+            Math.min(bins.length, Math.max(1, Math.round(125 * 2 ** (band / 4) * binScale))));
+        capture.spectrumTimer = setInterval(() => {
+            if (waterfallCapture !== capture.id || waterfallReducedMotion.matches) return;
+            analyser.getByteFrequencyData(bins);
+            const bands = edges.slice(0, -1).map((first, band) => {
+                let peak = 0;
+                const last = Math.min(bins.length, Math.max(first + 1, edges[band + 1]));
+                for (let bin = first; bin < last; bin++) peak = Math.max(peak, bins[bin]);
+                return peak;
+            });
+            receiveVoiceSpectrum({ id: capture.id, bands });
+        }, 50);
     }
 
     async function record(id, phase) {
@@ -62,31 +81,35 @@
         }
         const capture = { id, chunks: [] };
         recording = capture;
+        const failed = () => {
+            if (recording !== capture) return;
+            recording = undefined;
+            stop(capture);
+            window.desktopHost.dictationAudio({ id, error: true });
+        };
         try {
             capture.stream = await navigator.mediaDevices.getUserMedia({ audio: true });
             if (recording !== capture) { stop(capture); return; }
+            capture.stream.getTracks().forEach(track => track.addEventListener('ended', failed));
             const context = capture.context = new AudioContext();
             const source = context.createMediaStreamSource(capture.stream);
+            const analyser = context.createAnalyser();
+            analyser.fftSize = 2048;
+            analyser.minDecibels = -72;
+            analyser.maxDecibels = -20;
+            analyser.smoothingTimeConstant = 0.35;
             const processor = context.createScriptProcessor(4096, 1, 1);
             processor.onaudioprocess = event => capture.chunks.push(event.inputBuffer.getChannelData(0).slice());
             source.connect(processor);
+            source.connect(analyser);
             processor.connect(context.destination);
             await context.resume();
             if (recording !== capture) { stop(capture); return; }
-            capture.timer = setTimeout(() => {
-                if (recording === capture) {
-                    recording = undefined;
-                    stop(capture);
-                    window.desktopHost.dictationAudio({ id, error: true });
-                }
-            }, 120000);
+            capture.timer = setTimeout(failed, 120000);
             window.desktopHost.dictationAudio({ id, started: true });
+            watchRecordingSpectrum(capture, analyser);
         } catch (_) {
-            stop(capture);
-            if (recording === capture) {
-                recording = undefined;
-                window.desktopHost.dictationAudio({ id, error: true });
-            }
+            failed();
         }
     }
 

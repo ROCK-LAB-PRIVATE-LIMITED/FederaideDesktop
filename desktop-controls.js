@@ -48,30 +48,20 @@
         if (!event.repeat) send.click();
     }, true);
 
-    const shortcuts = {
-        F1: () => openTeamsModal(),
-        F2: () => toggleDrawer(true),
-        F3: () => openGlobalSettings(),
-        F4: () => openAgentConfig(),
-        F8: () => openMobileIDE(),
-    };
     document.addEventListener('keydown', event => {
-        if (event.defaultPrevented || event.repeat || event.isComposing || event.altKey || event.shiftKey) return;
-        const modifier = event.ctrlKey || event.metaKey;
-        let action = modifier ? undefined : shortcuts[event.key];
-        if (modifier && document.getElementById('mobile-ide').hidden &&
-            !document.querySelector('.modal-overlay:is([style*="display: flex"], [style*="display: block"], [style*="display: grid"])')) {
-            switch (event.key.toLowerCase()) {
-                case 'g':
-                    action = () => {
-                        if (cachedAgents.length < 2) return;
-                        const current = cachedAgents.findIndex(agent => agent.name === activeAgentName);
-                        sendToBridge({ action: 'select_agent', name: cachedAgents[(current + 1) % cachedAgents.length].name });
-                    };
-                    break;
-                case 't': action = () => document.getElementById('status-mode').click(); break;
-                case 'k': action = () => document.getElementById('btn-tray-new-chat').click(); break;
-            }
+        if (event.defaultPrevented || event.repeat || event.isComposing || event.altKey || event.shiftKey ||
+            !(event.ctrlKey || event.metaKey) || !ideRoot.hidden || modalOpen() || heldDictationKey) return;
+        let action;
+        switch (event.key.toLowerCase()) {
+            case 'g':
+                action = () => {
+                    if (cachedAgents.length < 2) return;
+                    const current = cachedAgents.findIndex(agent => agent.name === activeAgentName);
+                    sendToBridge({ action: 'select_agent', name: cachedAgents[(current + 1) % cachedAgents.length].name });
+                };
+                break;
+            case 't': action = () => document.getElementById('status-mode').click(); break;
+            case 'k': action = () => document.getElementById('btn-tray-new-chat').click(); break;
         }
         if (!action) return;
         event.preventDefault();

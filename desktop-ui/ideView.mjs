@@ -1,4 +1,4 @@
-import { htmlText, scriptTextMap } from './uiText.mjs';
+import { htmlText, scriptText, scriptTextMap } from './uiText.mjs';
 import { ideCSVCode } from './ideCsv.mjs';
 import { ideFileIcons } from './ideFileIcons.mjs';
 import { ideGitMarkup, ideGitStyles, ideGitView } from './ideGitView.mjs';
@@ -526,14 +526,14 @@ export const ideView = () => String.raw`
         }
 
         let ideOpenSequence = 0;
-        function openMobileIDE(path = '') {
+        function openMobileIDE(path = '', afterDirectory = null) {
             closeModals();
             toggleDrawer(false);
             chatInput.blur();
             ideActive = null;
             showIDEPanel(ideBrowser);
             renderIDETabs();
-            loadIDEPath(path);
+            loadIDEPath(path, null, afterDirectory);
         }
 
         function loadIDEPath(path, replaceFile = null, afterDirectory = null) {
@@ -980,32 +980,48 @@ export const ideView = () => String.raw`
                 })],
             ]);
         };
-        document.getElementById('ide-new').onclick = () => {
-            document.getElementById('ide-new-form').hidden = false;
+        const ideNewForm = document.getElementById('ide-new-form');
+        const ideNewName = document.getElementById('ide-new-name');
+        function openIDENewEntry(kind = 'file') {
+            if (ideRoot.hidden || !ideDirectory.has(ideWorkspace)) {
+                openMobileIDE(ideDirectory.get(ideWorkspace)?.path || '', () => openIDENewEntry(kind));
+                return;
+            }
+            if (ideBrowser.hidden) showIDEFolder();
+            const label = kind === 'folder' ? ideLabels.new_folder : ${scriptText('ide_new_file_placeholder')};
+            if (ideNewForm.dataset.kind !== kind) ideNewName.value = '';
+            ideNewForm.dataset.kind = kind;
+            ideNewName.placeholder = label;
+            ideNewName.setAttribute('aria-label', label);
+            ideNewForm.hidden = false;
             updateIDEBackLabel();
-            document.getElementById('ide-new-name').focus();
-        };
+            ideNewName.focus();
+        }
+        document.getElementById('ide-new').onclick = () => openIDENewEntry();
         document.getElementById('ide-new-cancel').onclick = () => {
-            document.getElementById('ide-new-form').hidden = true;
+            ideNewForm.hidden = true;
             updateIDEBackLabel();
         };
-        document.getElementById('ide-new-form').onsubmit = event => {
+        ideNewForm.onsubmit = event => {
             event.preventDefault();
-            const input = document.getElementById('ide-new-name');
-            const name = input.value;
+            const name = ideNewName.value;
+            const folder = ideNewForm.dataset.kind === 'folder';
             const directory = ideDirectory.get(ideWorkspace)?.path || '.';
             if (!name.trim() || name === '.' || name === '..' || name.includes('/') || name.includes('\\')) {
-                ideNotice(ideLabels.invalid_new, true);
+                ideNotice(folder ? ideLabels.invalid_folder : ideLabels.invalid_new, true);
                 return;
             }
             const path = directory === '.' ? name : directory + '/' + name;
             const workspace = ideWorkspace;
-            ideRequest('ide_save', { workspace, path, text: '', revision: '' }, msg => {
+            const fields = folder ? { workspace, path } : { workspace, path, text: '', revision: '' };
+            ideRequest(folder ? 'ide_mkdir' : 'ide_save', fields, msg => {
                 if (workspace !== ideWorkspace) return;
                 if (!msg.ok) { ideNotice(msg.error, true); return; }
-                input.value = '';
-                document.getElementById('ide-new-form').hidden = true;
-                activateIDETab(createIDEFile({ ...msg, text: '' }));
+                ideNewName.value = '';
+                ideNewForm.hidden = true;
+                updateIDEBackLabel();
+                if (folder) refreshIDEFolder();
+                else activateIDETab(createIDEFile({ ...msg, text: '' }));
             });
         };
         document.getElementById('ide-unmark').onclick = () => {
@@ -1620,7 +1636,7 @@ export const ideView = () => String.raw`
             showIDERunner(ideRunLanguage.value);
         }
 
-        function openIDERunSettings(language = '') {
+        function openIDERunSettings(language = '', focusExecutable = false) {
             const selected = (language || ideActive?.language || ideRunLanguage.value).trim().toLowerCase();
             ++ideOpenSequence;
             closeModals();
@@ -1631,6 +1647,7 @@ export const ideView = () => String.raw`
                 if (ideSettingsForm.hidden || ideRoot.hidden) return;
                 if (!msg.ok) { ideNotice(msg.error, true); return; }
                 setIDERunners(msg.runners, selected);
+                if (focusExecutable) ideExecutable.focus();
             });
         }
 

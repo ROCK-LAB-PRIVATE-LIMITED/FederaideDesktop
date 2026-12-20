@@ -6,6 +6,9 @@ import { mobileSurfaces } from './mobileSurfaces.mjs';
 import { terminalView } from './terminalView.mjs';
 import { chatActivity } from './chatActivity.mjs';
 import { chatMediaView } from './chatMedia.mjs';
+import { voiceWaterfall } from './voiceWaterfall.mjs';
+import { functionKeys } from './functionKeys.mjs';
+import { backgroundActivity } from './backgroundActivity.mjs';
 import { innerLifeView } from './innerLifeView.mjs';
 import { ideMarkup, ideStyles, ideView } from './ideView.mjs';
 import { appearanceMarkup, appearanceStyles, appearanceView } from './appearanceView.mjs';
@@ -921,6 +924,36 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
         .input-text-row {
             width: 100%;
             display: flex;
+            position: relative;
+            min-width: 0;
+        }
+
+        .input-text-row[data-recording] {
+            min-height: 76px;
+            border-radius: 11px;
+            overflow: hidden;
+            background: radial-gradient(ellipse at top, #173650, #11152d 68%, #0c1022);
+            box-shadow: inset 0 0 0 1px #9cc8ff38;
+        }
+        #voice-waterfall {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            mask-image: linear-gradient(black 45%, transparent);
+        }
+        .input-text-row[data-recording] #chat-input {
+            position: relative;
+            padding: 5px 8px;
+            color: #fff;
+            caret-color: #fff;
+        }
+        .input-text-row[data-recording] #chat-input:not(:placeholder-shown) {
+            background: #100f28b8;
+        }
+        .input-text-row[data-recording] #chat-input::placeholder {
+            color: transparent;
         }
 
         #chat-input {
@@ -957,6 +990,53 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
             align-items: center;
             gap: 5px;
             min-width: 0;
+        }
+        .input-controls-row:has(#background-activity:not([hidden])) {
+            grid-template-columns: auto minmax(0, 1fr) 30px auto;
+        }
+        #background-activity:not([hidden]) {
+            display: flex;
+            gap: 3px;
+            align-items: center;
+            max-width: min(108px, 25vw);
+            overflow-x: auto;
+            scrollbar-width: thin;
+            padding: 2px;
+        }
+        .background-activity-item {
+            --activity-color: var(--brand-teal);
+            position: relative;
+            display: grid;
+            place-items: center;
+            flex: 0 0 23px;
+            height: 23px;
+            padding: 0;
+            border: 0;
+            border-radius: 50%;
+            color: var(--activity-color);
+            background: color-mix(in srgb, var(--activity-color) 12%, var(--bg-surface));
+            font: 10px var(--font-mono);
+        }
+        .background-activity-item[data-kind="contractor"] { --activity-color: var(--brand-orange); }
+        .background-activity-item[data-kind="chat"] { --activity-color: color-mix(in srgb, #8267e6 73%, var(--text-main)); }
+        .background-activity-item::before {
+            content: '';
+            position: absolute;
+            inset: 1px;
+            border-radius: 50%;
+            border: 1px solid currentColor;
+            opacity: .45;
+        }
+        .background-activity-item:is([data-state="running"], [data-state="output"])::before {
+            border-inline-end-color: transparent;
+            opacity: 1;
+            animation: background-activity-spin 1.15s linear infinite;
+        }
+        .background-activity-item:is([data-state="queued"], [data-state="waiting"])::before { border-style: dashed; }
+        .background-activity-item[data-state="waiting"]::before { opacity: 1; }
+        @keyframes background-activity-spin { to { transform: rotate(360deg); } }
+        @media (prefers-reduced-motion: reduce) {
+            .background-activity-item::before { animation: none !important; }
         }
         .composer-picker { position: relative; min-width: 0; flex-shrink: 5; }
         .composer-team-picker { flex-shrink: 0; }
@@ -1533,6 +1613,7 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
             <div class="input-capsule" id="input-capsule-dropzone">
                 <div id="voice-dictation-status" role="status" aria-live="polite" hidden></div>
                 <div class="input-text-row">
+                    <canvas id="voice-waterfall" width="288" height="96" hidden aria-hidden="true"></canvas>
                     <textarea id="chat-input" rows="1" placeholder='${htmlText("mobile_ask_what_can_you_do_agent_or_command")}' autofocus></textarea>
                 </div>
 
@@ -1578,6 +1659,7 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
                         <svg class="send-mic" aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="currentColor"><path d="M12 14a3 3 0 003-3V5a3 3 0 00-6 0v6a3 3 0 003 3zm5-3a5 5 0 01-10 0H5a7 7 0 006 6.92V21h2v-3.08A7 7 0 0019 11z"/></svg>
                         <svg class="send-arrow" viewBox="0 0 24 24"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg>
                     </button>
+                    <div id="background-activity" role="group" aria-label="${htmlText('mobile_activity_group')}" hidden></div>
                 </div>
             </div>
         </div>
@@ -2025,6 +2107,20 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
         </div>
     </div>
 
+    <div id="workspace-directory-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="workspace-directory-title">
+        <form id="workspace-directory-form" class="modal-dialog">
+            <h2 id="workspace-directory-title">${htmlText('mobile_workspace_directory')}</h2>
+            <div class="modal-body">
+                <label for="workspace-directory-path">${htmlText('mobile_enter_target_workspace_directory_path')}</label>
+                <input id="workspace-directory-path" class="form-control" required>
+            </div>
+            <div class="modal-actions">
+                <button id="workspace-directory-cancel" type="button" class="modal-btn btn-secondary">${htmlText('mobile_cancel')}</button>
+                <button type="submit" class="modal-btn btn-primary">${htmlText('mobile_ide_save')}</button>
+            </div>
+        </form>
+    </div>
+
     <div id="command-output-modal" class="modal-overlay">
         <div class="modal-dialog">
             <h2 id="command-output-title"></h2>
@@ -2329,10 +2425,7 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
 
         window.electronAPI = {
             getPathForFile: (file) => file.name || '',
-            openDirectoryDialog: () => {
-                const path = prompt(${scriptText("mobile_enter_target_workspace_directory_path")});
-                if (path) window.electronAPI.sendToBridge({ action: "set_directory", path: path.trim() });
-            },
+            openDirectoryDialog: openWorkspaceDirectoryDialog,
             openExternal: (url) => {
                 if (appWebView && appWebView.postMessage) {
                     appWebView.postMessage(JSON.stringify({ type: "_open_url", url: url }));
@@ -3041,6 +3134,8 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
                 const isActive = !!t.is_active;
                 const item = document.createElement('div');
                 item.className = 'dropdown-agent-item ' + (isActive ? 'active' : '');
+                item.tabIndex = 0;
+                item.setAttribute('role', 'button');
                 item.innerHTML = '<div style="display:flex; align-items:center; gap:8px; overflow:hidden; min-width:0;">' +
                     '<span style="font-size:0.85rem; flex-shrink:0;">📁</span>' +
                     '<div style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">' +
@@ -3057,6 +3152,17 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
                     }
                     const teamDd = document.getElementById('team-dropdown');
                     if (teamDd) teamDd.classList.remove('open');
+                };
+                item.onkeydown = function(e) {
+                    if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+                        e.preventDefault();
+                        (e.key === 'ArrowUp' ? item.previousElementSibling : item.nextElementSibling)?.focus();
+                        return;
+                    }
+                    if (e.key !== 'Enter' && e.key !== ' ') return;
+                    e.preventDefault();
+                    item.click();
+                    chatInput.focus();
                 };
 
                 listEl.appendChild(item);
@@ -3682,6 +3788,10 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
                         receiveVoiceState(msg);
                         break;
 
+                    case "voice_spectrum":
+                        receiveVoiceSpectrum(msg);
+                        break;
+
                     case "voice_playback":
                         receiveVoicePlayback(msg);
                         break;
@@ -3731,6 +3841,7 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
                     case "terminal_exited":
                     case "terminal_action_result":
                         if (!receiveIDETerminal(msg)) receiveTerminalEvent(msg);
+                        if (msg.type === 'terminal_started' || msg.type === 'terminal_exited') requestBackgroundActivity();
                         break;
 
                     case "ide_response":
@@ -3828,6 +3939,8 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
                         break;
 
                     case "status_bar":
+                        receiveFunctionKeys(msg.function_keys);
+                        updateBackgroundActivityTeam(msg.team);
                         if (msg.is_nomem !== undefined) {
                             isNoMemorySession = !!msg.is_nomem;
                             updateNewChatButtonState();
@@ -3947,6 +4060,10 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
                         receiveAutomation(msg);
                         break;
 
+                    case "background_activity":
+                        receiveBackgroundActivity(msg);
+                        break;
+
                     case "team_git_install_result":
                         document.getElementById('team-install-git').disabled = false;
                         document.getElementById('team-install-git').hidden = msg.ok;
@@ -4032,6 +4149,7 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
 
         let speakingAgents = new Set();
         let dictationEnabled = false;
+        ${voiceWaterfall()}
         function receiveVoiceState(msg) {
             dictationEnabled = msg.dictation === true;
             speakingAgents = new Set(msg.speech || []);
@@ -4043,6 +4161,7 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
             status.hidden = !msg.text;
             status.classList.toggle('error', !!msg.error);
             const send = document.getElementById('btn-send');
+            setVoiceWaterfallCapture(msg.recording ? msg.capture_id : '');
             send.classList.toggle('recording', !!msg.recording);
             send.title = msg.recording ? ${scriptText('mobile_voice_release_dictation')} :
                 voiceEnabled && dictationEnabled ? ${scriptText('mobile_voice_send_or_dictate')} : ${scriptText('mobile_send_enter')};
@@ -4420,9 +4539,19 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
         const sendButton = document.getElementById('btn-send');
         let sendPress = null;
         let suppressSendClick = false;
-        function voiceHold(phase) {
+        let voiceHoldOwner;
+        function voiceHold(phase, owner = 'pointer') {
+            if (phase === 'start') {
+                if (voiceHoldOwner) return false;
+                voiceHoldOwner = owner;
+            } else {
+                if (voiceHoldOwner !== owner) return false;
+                voiceHoldOwner = undefined;
+            }
             appWebView?.postMessage(JSON.stringify({ type: '_voice_hold', phase }));
+            return true;
         }
+
         sendButton.addEventListener('pointerdown', event => {
             if (event.isPrimary === false || event.button !== 0 || sendPress) return;
             vibrateSend();
@@ -4433,8 +4562,7 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
             if (voiceEnabled && dictationEnabled) press.timer = setTimeout(() => {
                 press.held = true;
                 suppressSendClick = true;
-                press.dictating = voiceEnabled && dictationEnabled;
-                if (press.dictating) voiceHold('start');
+                press.dictating = voiceEnabled && dictationEnabled && voiceHold('start');
             }, 400);
         });
         function finishSendPress(event) {
@@ -5056,6 +5184,34 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
         ${appearanceView()}
         ${automationView()}
         ${liteCommands()}
+        const workspaceDirectoryModal = document.getElementById('workspace-directory-modal');
+        const workspaceDirectoryPath = document.getElementById('workspace-directory-path');
+        let originalWorkspaceDirectory;
+        function openWorkspaceDirectoryDialog() {
+            originalWorkspaceDirectory = chatWorkspace;
+            workspaceDirectoryPath.value = originalWorkspaceDirectory || '';
+            workspaceDirectoryModal.style.display = 'flex';
+            workspaceDirectoryPath.focus();
+        }
+        function closeWorkspaceDirectoryDialog() {
+            workspaceDirectoryModal.style.display = 'none';
+            if (ideRoot.hidden) chatInput.focus();
+        }
+        document.getElementById('workspace-directory-cancel').onclick = closeWorkspaceDirectoryDialog;
+        workspaceDirectoryModal.addEventListener('keydown', event => {
+            if (event.key === 'Escape') closeWorkspaceDirectoryDialog();
+        });
+        document.getElementById('workspace-directory-form').onsubmit = event => {
+            event.preventDefault();
+            const path = workspaceDirectoryPath.value.trim();
+            closeWorkspaceDirectoryDialog();
+            if (path && path !== originalWorkspaceDirectory && chatWorkspace === originalWorkspaceDirectory) {
+                sendToBridge({ action: 'set_directory', path, workspace: originalWorkspaceDirectory });
+            }
+        };
+
+        ${functionKeys()}
+        ${backgroundActivity()}
     </script>
 <script>const desktopDisplayLabel = ${scriptText("mobile_lite_tool_display")};
 // Evaluated inline in the same isolated web renderer as Mobile's chat.
@@ -5100,9 +5256,28 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
     }
 
     function stop(capture) {
+        clearInterval(capture.spectrumTimer);
         capture.stream?.getTracks().forEach(track => track.stop());
         capture.context?.close().catch(() => {});
         if (capture.timer) clearTimeout(capture.timer);
+    }
+
+    function watchRecordingSpectrum(capture, analyser) {
+        const bins = new Uint8Array(analyser.frequencyBinCount);
+        const binScale = analyser.fftSize / capture.context.sampleRate;
+        const edges = Array.from({ length: waterfallBandCount + 1 }, (_, band) =>
+            Math.min(bins.length, Math.max(1, Math.round(125 * 2 ** (band / 4) * binScale))));
+        capture.spectrumTimer = setInterval(() => {
+            if (waterfallCapture !== capture.id || waterfallReducedMotion.matches) return;
+            analyser.getByteFrequencyData(bins);
+            const bands = edges.slice(0, -1).map((first, band) => {
+                let peak = 0;
+                const last = Math.min(bins.length, Math.max(first + 1, edges[band + 1]));
+                for (let bin = first; bin < last; bin++) peak = Math.max(peak, bins[bin]);
+                return peak;
+            });
+            receiveVoiceSpectrum({ id: capture.id, bands });
+        }, 50);
     }
 
     async function record(id, phase) {
@@ -5122,31 +5297,35 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
         }
         const capture = { id, chunks: [] };
         recording = capture;
+        const failed = () => {
+            if (recording !== capture) return;
+            recording = undefined;
+            stop(capture);
+            window.desktopHost.dictationAudio({ id, error: true });
+        };
         try {
             capture.stream = await navigator.mediaDevices.getUserMedia({ audio: true });
             if (recording !== capture) { stop(capture); return; }
+            capture.stream.getTracks().forEach(track => track.addEventListener('ended', failed));
             const context = capture.context = new AudioContext();
             const source = context.createMediaStreamSource(capture.stream);
+            const analyser = context.createAnalyser();
+            analyser.fftSize = 2048;
+            analyser.minDecibels = -72;
+            analyser.maxDecibels = -20;
+            analyser.smoothingTimeConstant = 0.35;
             const processor = context.createScriptProcessor(4096, 1, 1);
             processor.onaudioprocess = event => capture.chunks.push(event.inputBuffer.getChannelData(0).slice());
             source.connect(processor);
+            source.connect(analyser);
             processor.connect(context.destination);
             await context.resume();
             if (recording !== capture) { stop(capture); return; }
-            capture.timer = setTimeout(() => {
-                if (recording === capture) {
-                    recording = undefined;
-                    stop(capture);
-                    window.desktopHost.dictationAudio({ id, error: true });
-                }
-            }, 120000);
+            capture.timer = setTimeout(failed, 120000);
             window.desktopHost.dictationAudio({ id, started: true });
+            watchRecordingSpectrum(capture, analyser);
         } catch (_) {
-            stop(capture);
-            if (recording === capture) {
-                recording = undefined;
-                window.desktopHost.dictationAudio({ id, error: true });
-            }
+            failed();
         }
     }
 
@@ -5228,30 +5407,20 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
         if (!event.repeat) send.click();
     }, true);
 
-    const shortcuts = {
-        F1: () => openTeamsModal(),
-        F2: () => toggleDrawer(true),
-        F3: () => openGlobalSettings(),
-        F4: () => openAgentConfig(),
-        F8: () => openMobileIDE(),
-    };
     document.addEventListener('keydown', event => {
-        if (event.defaultPrevented || event.repeat || event.isComposing || event.altKey || event.shiftKey) return;
-        const modifier = event.ctrlKey || event.metaKey;
-        let action = modifier ? undefined : shortcuts[event.key];
-        if (modifier && document.getElementById('mobile-ide').hidden &&
-            !document.querySelector('.modal-overlay:is([style*="display: flex"], [style*="display: block"], [style*="display: grid"])')) {
-            switch (event.key.toLowerCase()) {
-                case 'g':
-                    action = () => {
-                        if (cachedAgents.length < 2) return;
-                        const current = cachedAgents.findIndex(agent => agent.name === activeAgentName);
-                        sendToBridge({ action: 'select_agent', name: cachedAgents[(current + 1) % cachedAgents.length].name });
-                    };
-                    break;
-                case 't': action = () => document.getElementById('status-mode').click(); break;
-                case 'k': action = () => document.getElementById('btn-tray-new-chat').click(); break;
-            }
+        if (event.defaultPrevented || event.repeat || event.isComposing || event.altKey || event.shiftKey ||
+            !(event.ctrlKey || event.metaKey) || !ideRoot.hidden || modalOpen() || heldDictationKey) return;
+        let action;
+        switch (event.key.toLowerCase()) {
+            case 'g':
+                action = () => {
+                    if (cachedAgents.length < 2) return;
+                    const current = cachedAgents.findIndex(agent => agent.name === activeAgentName);
+                    sendToBridge({ action: 'select_agent', name: cachedAgents[(current + 1) % cachedAgents.length].name });
+                };
+                break;
+            case 't': action = () => document.getElementById('status-mode').click(); break;
+            case 'k': action = () => document.getElementById('btn-tray-new-chat').click(); break;
         }
         if (!action) return;
         event.preventDefault();

@@ -242,6 +242,7 @@ export function webEvents(message) {
   if (message.type === 'response') {
     const { ok } = message;
     const action = message.action === 'keyring_unlock' && message.resumed_chat ? 'load_session' : message.action;
+    if (action === 'background_activity') return [{ ...message, type: 'background_activity' }];
     if (action === 'keyring_generate' || isManagedSecretsAction(action)) return [];
     if (['prepare_mcp_import', 'draft_mcp_import', 'apply_mcp_import'].includes(action)) return [];
     const error = ok ? '' : bridgeError(message.code);

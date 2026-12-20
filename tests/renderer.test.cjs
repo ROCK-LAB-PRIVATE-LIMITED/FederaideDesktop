@@ -23,6 +23,7 @@ test('the staged Mobile renderer compiles for Electron in all supported language
         assert.ok(html.includes(uiText('mobile_search_attempts_summary')));
         assert.ok(html.includes(uiText('mobile_search_successful')));
         assert.ok(html.includes('receiveToolPreview(msg)'));
+        assert.ok(html.includes('id="voice-waterfall"'));
         assert.ok(html.includes('Meta+Enter Control+Enter'));
         assert.ok(html.includes('1.4.6'));
         const scripts = [...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi)];
@@ -33,6 +34,62 @@ test('the staged Mobile renderer compiles for Electron in all supported language
     assert.deepEqual(requestForWebView(removal), removal);
     assert.deepEqual(webEvents({ type: 'response', action: 'ide_git', ok: false, detail: 'PRIVATE', code: 'ide_git_failed' })
         .map(event => event.detail), [undefined]);
+});
+
+test('Desktop measures mic audio during capture and drops the waterfall on release or device loss', async () => {
+    let message;
+    let ended;
+    let stopped = 0;
+    const intervals = new Set();
+    const frames = [];
+    const reports = [];
+    const track = { addEventListener: (_, handler) => { ended = handler; }, stop: () => { stopped++; } };
+    const stream = { getTracks: () => [track] };
+    const context = vm.createContext({
+        window: { desktopHost: {
+            onMessage: handler => { message = handler; },
+            dictationAudio: event => reports.push(event),
+        } },
+        navigator: { mediaDevices: { getUserMedia: async () => stream } },
+        AudioContext: class {
+            sampleRate = 48000;
+            createMediaStreamSource() { return { connect() {} }; }
+            createScriptProcessor() { return { connect() {} }; }
+            createAnalyser() {
+                return { frequencyBinCount: 1024, getByteFrequencyData: bins => { bins[43] = 221; } };
+            }
+            async resume() {}
+            async close() {}
+        },
+        waterfallBandCount: 24,
+        waterfallCapture: '',
+        waterfallReducedMotion: { matches: false },
+        receiveVoiceSpectrum: frame => frames.push(frame),
+        setInterval: handler => { intervals.add(handler); return handler; },
+        clearInterval: handler => intervals.delete(handler),
+        setTimeout: () => 1,
+        clearTimeout() {},
+    });
+    vm.runInContext(fs.readFileSync(path.join(__dirname, '../desktop-media.js'), 'utf8'), context);
+    await message({ type: 'desktop:record', id: 'capture', phase: 'start' });
+    assert.equal(reports.at(-1).started, true);
+    const poll = [...intervals][0];
+    poll();
+    assert.equal(frames.length, 0);
+    context.waterfallCapture = 'capture';
+    poll();
+    assert.equal(frames.at(-1).id, 'capture');
+    assert.equal(frames.at(-1).bands.length, 24);
+    assert.equal(Math.max(...frames.at(-1).bands), 221);
+    await message({ type: 'desktop:record', id: 'capture', phase: 'release' });
+    assert.equal(intervals.size, 0);
+    assert.equal(stopped, 1);
+    await message({ type: 'desktop:record', id: 'lost', phase: 'start' });
+    ended();
+    assert.equal(reports.at(-1).id, 'lost');
+    assert.equal(reports.at(-1).error, true);
+    assert.equal(intervals.size, 0);
+    assert.equal(stopped, 2);
 });
 
 test('Desktop send shortcut uses the composer button and preserves plain Return and IME input', () => {
@@ -51,7 +108,7 @@ test('Desktop send shortcut uses the composer button and preserves plain Return 
     vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../desktop-controls.js'), 'utf8'), {
         desktopDisplayLabel: 'Display',
         handleSelectedFiles: files => { attached = files; },
-        window: { desktopHost: { onMessage() {} } },
+        window: { desktopHost: { onMessage() {} }, addEventListener() {} },
         document: {
             getElementById: id => controls[id] || control,
             querySelector: () => null,
@@ -79,4 +136,78 @@ test('Desktop send shortcut uses the composer button and preserves plain Return 
     assert.equal(dragStyles.size, 0);
     assert.equal(focused, true);
     handlers.drop({ dataTransfer: { types: ['text/plain'], files: [] }, preventDefault: assert.fail });
+});
+
+test('the shared renderer follows Fedlite function key assignments and keeps dictation scoped', async () => {
+    const { functionKeys } = await import('../desktop-ui/functionKeys.mjs');
+    const calls = [];
+    const handlers = {};
+    const workspace = '/workspace';
+    const ideRoot = { hidden: true };
+    const ideRuns = { hidden: true };
+    const control = { setAttribute() {}, querySelector: () => ({}), addEventListener() {}, focus() {} };
+    let modal = false;
+    const context = vm.createContext({
+        chatInput: control,
+        slashCommands: ['/team', '/sessions', '/settings', '/edit', '/agents', '/runsettings'].map(command => [[command], '', () => calls.push(command)]),
+        closeMobileIDE: () => { if (!ideRoot.hidden) calls.push('chat'); ideRoot.hidden = true; },
+        toggleDrawer() {},
+        ideRoot, ideRuns, ideWorkspace: workspace, ideDirectory: new Map(),
+        ideFiles: new Map([['file', { kind: 'file', workspace }]]),
+        ideExecutions: new Map([['run', { kind: 'run', workspace }]]),
+        activateIDETab: tab => {
+            calls.push(tab.kind);
+            ideRoot.hidden = false;
+            ideRuns.hidden = tab.kind !== 'run';
+        },
+        openIDENewEntry: kind => calls.push(kind),
+        openWorkspaceDirectoryDialog: () => calls.push('workspace'),
+        openIDERunSettings: (lang, focus) => calls.push(focus ? lang : 'run-settings'),
+        voiceEnabled: true, dictationEnabled: true,
+        voiceHold: (phase, owner) => { calls.push(owner + ':' + phase); return true; },
+        window: {
+            desktopHost: { onMessage() {} },
+            ReactNativeWebView: { postMessage: raw => calls.push(JSON.parse(raw).type) },
+            addEventListener: (type, handler) => { handlers[type] = handler; },
+        },
+        document: {
+            getElementById: () => control,
+            querySelector: selector => modal && selector.startsWith('.modal-overlay') ? {} : null,
+            addEventListener: (type, handler, capture) => { handlers[type + (capture ? ':capture' : '')] = handler; },
+        },
+    });
+    vm.runInContext(functionKeys(), context);
+    const key = (type, key, options) => {
+        let stopped = false;
+        handlers[type + ':capture']({ key, preventDefault() {}, stopPropagation() { stopped = true; }, ...options });
+        return stopped;
+    };
+    assert.equal(key('keydown', 'F1'), false);
+    vm.runInContext(`receiveFunctionKeys({
+        F1: '/team', F2: '/sessions', F3: '/settings', F4: '/edit', F5: '/agents', F6: 'cycle_view',
+        F7: 'ide_create_folder', F8: 'ide_change_folder', F9: '/runsettings', F10: 'ide_venv_manager', F12: 'hold_mic',
+    })`, context);
+    for (const number of [1, 2, 3, 4, 5, 6, 6, 6, 7, 8, 9, 10]) key('keydown', 'F' + number);
+    assert.equal(key('keydown', 'F11'), false);
+    assert.equal(key('keydown', 'F6', { repeat: true }), true);
+    modal = true;
+    key('keydown', 'F1');
+    key('keydown', 'F12');
+    modal = false;
+    key('keydown', 'F12');
+    key('keydown', 'F12', { repeat: true });
+    key('keyup', 'F12');
+    key('keydown', 'F12');
+    handlers.blur();
+    key('keyup', 'F12');
+    vm.runInContext("receiveFunctionKeys({ F1: 'ide_change_folder', F11: 'hold_mic' })", context);
+    assert.equal(key('keydown', 'F12'), false);
+    key('keydown', 'F1');
+    key('keydown', 'F11');
+    key('keyup', 'F11');
+    assert.deepEqual(calls, [
+        '/team', '/sessions', '/settings', '/edit', '/agents', 'file', 'run', 'chat', 'folder',
+        'workspace', '/runsettings', 'python', 'keyboard:start', 'keyboard:release',
+        'keyboard:start', 'keyboard:cancel', 'workspace', 'keyboard:start', 'keyboard:release',
+    ]);
 });

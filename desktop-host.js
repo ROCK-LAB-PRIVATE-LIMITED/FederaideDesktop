@@ -112,8 +112,12 @@ async function attachDesktop(window, sandbox) {
     const write = message => transport.send(message, password);
     const renderVoiceState = (extra = {}) => {
         const speaking = Object.entries(voiceConfig?.speech || {}).filter(([, p]) => p.provider && !p.disabled).map(([name]) => name);
-        const dictating = Object.entries(voiceConfig?.dictation || {}).filter(([, p]) => ['fedvoice', 'elevenlabs'].includes(p.provider)).map(([name]) => name);
-        send({ type: 'voice_state', speech: voiceEnabled ? speaking : [], dictation: voiceEnabled && voiceAgent === latestStatus?.active_agent && (!!localModel || dictating.includes(voiceAgent)), ...extra });
+        const dictating = Object.entries(voiceConfig?.dictation || {}).filter(([, p]) => ['voxfederaide', 'elevenlabs'].includes(p.provider)).map(([name]) => name);
+        const capturing = !!recording?.started && !recording.released;
+        send({ type: 'voice_state', speech: voiceEnabled ? speaking : [],
+            dictation: voiceEnabled && voiceAgent === latestStatus?.active_agent && (!!localModel || dictating.includes(voiceAgent)),
+            recording: capturing, capture_id: capturing ? recording.id : '',
+            text: capturing ? t('mobile_voice_recording_now') : '', ...extra });
     };
 
     protocol.handle(scheme, request => {
@@ -660,14 +664,16 @@ async function attachDesktop(window, sandbox) {
         } else if (recording && (phase === 'release' || phase === 'cancel')) {
             recording.released = phase === 'release';
             send({ type: 'desktop:record', id: recording.id, phase });
-            if (phase === 'cancel') { recording = null; renderVoiceState(); }
+            if (phase === 'cancel') recording = null;
+            renderVoiceState();
         }
     }
 
     ipcMain.on('desktop:dictation-audio', async (event, data) => {
         if (!isSameFrame(event, window, chatURL) || !recording || data?.id !== recording.id) return;
         if (data.started && !recording.released) {
-            renderVoiceState({ recording: true, text: t('mobile_voice_recording_now') });
+            recording.started = true;
+            renderVoiceState();
             return;
         }
         if (!data.error && !recording.released) return;
