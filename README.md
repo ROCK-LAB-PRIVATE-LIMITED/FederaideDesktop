@@ -17,7 +17,7 @@ Each team opens its own **workspace** folder by default. Open the active workspa
 
 **F1–F5** open Teams, Sessions, Settings, the active agent editor, and the agent picker. **F6** cycles through chat, the IDE, and open executions. **F7** creates a folder, **F8** switches the active workspace directory, and **F9** opens Run Settings. **F10** opens the Python executable field, where you can select an existing virtual environment's interpreter.
 
-The colored indicators beside Send show background terminals, contractors, and chats. A spinning ring shows work or recent shell output, and a dashed ring marks queued work or a request waiting for you.
+The colored indicators beside Send show background contractors and chats. A spinning ring shows running work, and a dashed ring marks queued work or a request waiting for you.
 
 Upgrading from the Python-based Desktop release keeps your existing workspace and Python data on disk. The Fedlite keyring, agents, and chat history start separately.
 

@@ -438,7 +438,7 @@ async function attachDesktop(window, sandbox) {
         const team = result.team;
         const form = await showForm(t('mobile_model_context_protocol_mcp_configuration'), [
             { name: 'config', label: t('mobile_mcp_json_editor'), value: result.config, multiline: true },
-        ], { height: 520, buttons: [
+        ], { notice: t('mobile_mcp_credentials_editor'), height: 520, buttons: [
             [t('mobile_save_config'), 'save'], [t('mobile_mcp_setup'), 'setup'],
         ] });
         if (!form) return;
@@ -460,7 +460,7 @@ async function attachDesktop(window, sandbox) {
             result = await call({ action: 'apply_mcp_import', path: team, config: reviewed.values.candidate },
                 { waitForCompletion: true, timeout: 125000 });
         } else if (form.operation === 'save') {
-            result = await call({ action: 'save_mcp_config', config: form.values.config });
+            result = await call({ action: 'save_mcp_config', path: team, config: form.values.config });
         } else return;
         send({ type: 'notice', content: result?.ok ? t(result.refresh_failed ? 'mobile_mcp_setup_refresh_failed' : 'mobile_lite_mcp_updated') : bridgeError(result?.code) });
     }

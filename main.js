@@ -226,6 +226,7 @@ async function startSandbox(broadcastStatus) {
     const arch = { aarch64: 'arm64', x86_64: 'amd64' }[guestArch];
     if (!arch) throw new Error('Unsupported sandbox architecture: ' + guestArch);
     await installGuestBinary(getResourceAsset(path.join('engine', 'fedlite-linux-' + arch)), '/usr/local/bin/federaide-bridge');
+    await docker('exec', '-u', 'root', container, 'ln', '-sfn', '/usr/local/bin/federaide-bridge', '/usr/local/bin/federaide-show-image');
     const whisper = getResourceAsset(path.join('engine', 'whisper-linux-' + arch));
     if (fs.existsSync(whisper)) await installGuestBinary(whisper, '/usr/local/bin/federaide-whisper');
     if (quitting) return;

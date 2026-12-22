@@ -139,7 +139,7 @@ export const appearanceStyles = `
         .appearance-font-sample, .model-selector-pill, .badge-pill, .tool-approval-box, .ide-csv-wrap,
         #terminal-panel, #suggestions-popup, #header-agent-dropdown, #team-dropdown, .tool-result-box,
         .hero-suggestion-card, pre, .code-block-wrapper, .table-container, .attachment-chip,
-        .chat-media-image, .ide-tab, #ide-actions > div, #ide-confirm > div) { border-radius: var(--ui-radius) !important; }
+        .chat-media-image:not(.chat-pdf-image), .ide-tab, #ide-actions > div, #ide-confirm > div) { border-radius: var(--ui-radius) !important; }
     button, [role="button"] { touch-action: manipulation; }
     .appearance-font-sample { display: grid; gap: .4rem; padding: .7rem; background: var(--code-block-bg); border-radius: .45rem; }
     .appearance-font-sample strong, .modal-dialog h2 { font-family: var(--font-display); }

@@ -24,6 +24,9 @@ test('the staged Mobile renderer compiles for Electron in all supported language
         assert.ok(html.includes(uiText('mobile_search_successful')));
         assert.ok(html.includes('receiveToolPreview(msg)'));
         assert.ok(html.includes('id="voice-waterfall"'));
+        assert.ok(html.includes('id="cfg-voice-waterfall-direction"'));
+        assert.ok(html.includes('value="right-to-left"'));
+        assert.ok(html.includes('value="left-to-right"'));
         assert.ok(html.includes('Meta+Enter Control+Enter'));
         assert.ok(html.includes('1.4.6'));
         const scripts = [...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi)];

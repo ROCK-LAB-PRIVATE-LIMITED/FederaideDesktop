@@ -4,12 +4,28 @@ export const voiceWaterfall = () => `
     const waterfallContext = waterfall.getContext('2d');
     const waterfallReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
     const waterfallBandCount = 24;
-    const waterfallRowHeight = 3;
+    const waterfallColumnWidth = 3;
+    const waterfallPreference = 'federaide-voice-waterfall-direction';
     const waterfallColors = [
         [17, 29, 61], [44, 62, 142], [105, 77, 201],
         [64, 177, 236], [83, 240, 210], [248, 226, 173],
     ];
     let waterfallCapture = '';
+    let voiceWaterfallDirection = 'right-to-left';
+    try {
+        if (localStorage.getItem(waterfallPreference) === 'left-to-right') voiceWaterfallDirection = 'left-to-right';
+    } catch (_) {}
+    waterfall.dataset.direction = voiceWaterfallDirection;
+
+    function setVoiceWaterfallDirection(value) {
+        const direction = value === 'left-to-right' ? value : 'right-to-left';
+        if (direction !== voiceWaterfallDirection) {
+            voiceWaterfallDirection = direction;
+            waterfall.dataset.direction = direction;
+            waterfallContext?.clearRect(0, 0, waterfall.width, waterfall.height);
+        }
+        try { localStorage.setItem(waterfallPreference, direction); } catch (_) {}
+    }
 
     function setVoiceWaterfallCapture(id) {
         if (id === waterfallCapture) return;
@@ -24,10 +40,15 @@ export const voiceWaterfall = () => `
             !waterfallContext || !Array.isArray(bands) || bands.length !== waterfallBandCount) return;
         const ctx = waterfallContext;
         const { width, height } = waterfall;
-        ctx.drawImage(waterfall, 0, 0, width, height - waterfallRowHeight,
-            0, waterfallRowHeight, width, height - waterfallRowHeight);
-        ctx.clearRect(0, 0, width, waterfallRowHeight);
-        const bandWidth = width / waterfallBandCount;
+        const leftToRight = voiceWaterfallDirection === 'left-to-right';
+        const column = leftToRight ? 0 : width - waterfallColumnWidth;
+        const span = width - waterfallColumnWidth;
+        ctx.globalCompositeOperation = 'copy';
+        ctx.drawImage(waterfall, leftToRight ? 0 : waterfallColumnWidth, 0, span, height,
+            leftToRight ? waterfallColumnWidth : 0, 0, span, height);
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.clearRect(column, 0, waterfallColumnWidth, height);
+        const bandHeight = height / waterfallBandCount;
         const lastColor = waterfallColors.length - 1;
         bands.forEach((band, index) => {
             if (!Number.isFinite(band) || band <= 0) return;
@@ -38,7 +59,7 @@ export const voiceWaterfall = () => `
             const rgb = waterfallColors[lower].map((channel, i) =>
                 Math.round(channel + (waterfallColors[lower + 1][i] - channel) * fraction));
             ctx.fillStyle = 'rgb(' + rgb.join(',') + ')';
-            ctx.fillRect(index * bandWidth, 0, bandWidth - 1, waterfallRowHeight - 1);
+            ctx.fillRect(column, height - (index + 1) * bandHeight, waterfallColumnWidth - 1, bandHeight - 1);
         });
     }
 `;

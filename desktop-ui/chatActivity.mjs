@@ -1094,12 +1094,19 @@ export const chatActivity = () => `
                 entry.pdfPath = path;
                 attachChatPDF(entry.media, path, chatWorkspace, 'pdf', true);
             }
-            if (isMobileDisplayTool(name) && !failed) {
-                output = output.replace(/\\[Mobile Display: ([a-f0-9]{32}\\.(?:png|jpg|gif|webp|bmp|ico|avif|svg|pdf))\\]/g,
+            let streamed = entry.streamText || '';
+            if (!failed && (isMobileDisplayTool(name) || isTerminalTool(name))) {
+                const shown = new Set();
+                const showDisplay = text => text.replace(/\\[Mobile Display: ([a-f0-9]{32}\\.(?:png|jpg|gif|webp|bmp|ico|avif|svg|pdf))\\]/g,
                     (_, id) => {
-                        appendMobileDisplay(entry.media, id, chatWorkspace);
+                        if (!shown.has(id)) {
+                            shown.add(id);
+                            appendMobileDisplay(entry.media, id, chatWorkspace);
+                        }
                         return '';
                     });
+                output = showDisplay(output);
+                streamed = showDisplay(streamed);
             }
             if (isYouTubeTool(name) && !failed) {
                 output = output.replace(/\\[YouTube Video: ([A-Za-z0-9_-]{11})\\]/, (_, id) => {
@@ -1118,7 +1125,6 @@ export const chatActivity = () => `
                 const transcript = terminalResultText(output, paused);
                 const exit = transcript.trimEnd().match(/(?:^|\\n)EXIT_ERROR:\\s*([^\\n]*)$/);
                 const summary = exit ? transcript.slice(0, exit.index) : transcript;
-                const streamed = entry.streamText || '';
                 if (summary || streamed) showTerminalOutput(entry, truncated && streamed ? streamed : summary || streamed,
                     entry.result.previewText || (truncated && entry.livePreview ? entry.livePreview.trimEnd().split(/\\r?\\n/).at(-1) : ''));
                 if (exit?.[1]) {

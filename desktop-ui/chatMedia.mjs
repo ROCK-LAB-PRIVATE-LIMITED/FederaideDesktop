@@ -222,11 +222,13 @@ export const chatMediaView = () => String.raw`
                         return;
                     }
                     const picture = document.createElement('img');
-                    picture.className = 'chat-media-image';
+                    picture.className = 'chat-media-image chat-pdf-image';
                     picture.alt = formatMobileText(chatMediaText.pdf_page, { page: index + 1, total: first.total });
                     picture.width = image.width;
                     picture.height = image.height;
-                    page.style.aspectRatio = image.width + ' / ' + image.height;
+                    // The placeholder reserves space until the page arrives.
+                    // Afterward the image sets the height, including mixed page sizes.
+                    page.style.aspectRatio = '';
                     picture.onerror = () => showPDFError(page, index, { ok: true }, () => fillPage(page, index));
                     picture.src = image.data;
                     if (share) makeInlineMediaShareable(picture, path, operation === 'display_pdf' ? 'share_display' : 'share_pdf', workspace, index);

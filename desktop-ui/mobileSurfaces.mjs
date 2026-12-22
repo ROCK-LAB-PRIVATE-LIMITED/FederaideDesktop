@@ -209,9 +209,14 @@ export const mobileSurfaces = `
         .chat-pdf-error p { color: var(--text-muted); white-space: pre-wrap; margin-block: .3rem; }
         .chat-pdf-error button { font: inherit; color: var(--text-main); padding: .25rem .55rem; }
         .chat-pdf summary { cursor: pointer; color: var(--brand-teal); overflow-wrap: anywhere; }
-        .chat-pdf-pages { display: block; line-height: 0; overflow: hidden; }
-        .chat-pdf-page { display: block; margin: 0; padding: 0; min-width: 0; background: var(--bg-surface); }
-        .chat-pdf .chat-pdf-page img.chat-media-image { width: 100%; margin: 0; border-radius: 0 !important; }
+        .chat-pdf-pages { line-height: 0; overflow: hidden; }
+        .chat-pdf-pages, .chat-pdf-page {
+            display: block; min-width: 0; margin: 0; padding: 0; border: 0; border-radius: 0;
+        }
+        .chat-pdf-page { background: var(--bg-surface); }
+        :is(.chat-pdf, .chat-media-viewer-pdf) .chat-pdf-image {
+            width: 100%; height: auto; margin: 0; padding: 0; border: 0; border-radius: 0;
+        }
         .chat-pdf-page .chat-pdf-error { line-height: 1.4; }
         .chat-media-image { touch-action: pan-y; -webkit-touch-callout: none; }
         .chat-media-viewer { position: fixed; inset: 0; z-index: 30000; display: flex; flex-direction: column;
@@ -227,7 +232,7 @@ export const mobileSurfaces = `
             place-items: center; flex: 1; min-height: 0; min-width: 0; overflow: hidden; touch-action: none; }
         .chat-media-viewport img { display: block; max-width: 100%; max-height: 100%; width: auto; height: auto;
             margin: 0; object-fit: contain; pointer-events: none; -webkit-user-drag: none; will-change: transform; }
-        .chat-media-viewer-pdf .chat-media-viewport img { width: 100%; max-height: none; }
+        .chat-media-viewer-pdf .chat-pdf-image { max-height: none; }
         .chat-media-viewport img[hidden], .chat-media-viewer-status[hidden] { display: none; }
         .chat-media-viewer-status { position: absolute; text-align: center; padding: 12px; pointer-events: none; }
         #turn-queue { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }

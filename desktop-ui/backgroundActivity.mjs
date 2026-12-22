@@ -4,9 +4,6 @@ export const backgroundActivity = () => `
     const activityStrip = document.getElementById('background-activity');
     const activityLabels = ${scriptTextMap('mobile_activity_')};
     const activityKinds = {
-        shell: ['terminal', '›_'],
-        execution: ['terminal', '›_'],
-        terminal: ['terminal', '›_'],
         contractor: ['contractor', '◆'],
         chat: ['chat', '≋'],
     };
@@ -36,8 +33,7 @@ export const backgroundActivity = () => `
     }
 
     function renderBackgroundActivity() {
-        const items = activityItems.filter(item => Object.hasOwn(activityKinds, item.kind) &&
-            (item.kind !== 'shell' || terminalPanel.hidden || terminalClosing));
+        const items = activityItems.filter(item => Object.hasOwn(activityKinds, item.kind));
         const signature = JSON.stringify(items);
         if (signature === activitySignature) return;
         activitySignature = signature;
@@ -46,10 +42,7 @@ export const backgroundActivity = () => `
         activityStrip.hidden = items.length === 0;
         for (const item of items) {
             const [kind, glyph] = activityKinds[item.kind];
-            const tab = item.kind === 'execution' ? ideExecutions.get(item.id) : undefined;
-            const open = item.kind === 'shell' ? () => showTerminal(false) :
-                item.kind === 'chat' ? () => openBackgroundSessions(item.id) :
-                tab ? () => activateIDETab(tab) : undefined;
+            const open = item.kind === 'chat' ? () => openBackgroundSessions(item.id) : undefined;
             const chip = document.createElement(open ? 'button' : 'span');
             if (open) {
                 chip.type = 'button';

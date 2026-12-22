@@ -69,6 +69,7 @@ export const chatMediaViewer = () => String.raw`
             const viewport = activityText(root, '');
             viewport.className = 'chat-media-viewport';
             const picture = document.createElement('img');
+            if (pdf) picture.className = 'chat-pdf-image';
             picture.draggable = false;
             viewport.appendChild(picture);
             const message = activityText(viewport, '');

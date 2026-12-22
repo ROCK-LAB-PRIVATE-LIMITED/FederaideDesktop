@@ -214,6 +214,9 @@ export function requestForWebView(message) {
         text: typeof message.response === 'string' ? message.response : '',
         operation: message.operation,
       };
+    case 'get_mcp_config':
+    case 'save_mcp_config':
+    case 'query_mcp_tools':
     case 'prepare_mcp_import':
     case 'draft_mcp_import':
     case 'apply_mcp_import':
@@ -244,7 +247,7 @@ export function webEvents(message) {
     const action = message.action === 'keyring_unlock' && message.resumed_chat ? 'load_session' : message.action;
     if (action === 'background_activity') return [{ ...message, type: 'background_activity' }];
     if (action === 'keyring_generate' || isManagedSecretsAction(action)) return [];
-    if (['prepare_mcp_import', 'draft_mcp_import', 'apply_mcp_import'].includes(action)) return [];
+    if (['get_mcp_config', 'save_mcp_config', 'query_mcp_tools', 'prepare_mcp_import', 'draft_mcp_import', 'apply_mcp_import'].includes(action)) return [];
     const error = ok ? '' : bridgeError(message.code);
     if (/^(contractor_|contractors_list|dispatch_policy_|schedule_tools|(?:get|save|delete)_schedules?$|background_(?:sessions|send)$)/.test(action || '')) {
       return [{ ...message, type: 'automation_reply', error }];

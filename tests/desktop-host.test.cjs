@@ -227,6 +227,25 @@ test('desktop restores chats and protects keyring and managed-secret forms from 
     await settleForm();
     assert.ok(!replies.some(message => message.candidate === candidate));
 
+    ipcMain.emit('desktop:web-message', chatSender, JSON.stringify({ action: 'save_mcp_config', config: '{}' }));
+    assert.equal(observed.at(-1), apply);
+    ipcMain.emit('desktop:web-message', chatSender, JSON.stringify({ type: '_mcp_editor' }));
+    const rawEditor = observed.at(-1);
+    const raw = '{"mcpServers":{"example":{"headers":{"Authorization":"raw-native-fixture"}}}}';
+    output({ type: 'response', id: rawEditor.id, action: rawEditor.action, ok: true, team: 'FixtureTeam', config: raw });
+    await settleForm();
+    assert.match(await protocolHandler({ url: 'federaide://secure/form' }).text(), /raw-native-fixture/);
+    const edited = raw.replace('raw-native-fixture', 'edited-native-fixture');
+    submitNative('save', { config: edited });
+    await settleForm();
+    const save = observed.at(-1);
+    assert.equal(save.action, 'save_mcp_config');
+    assert.equal(save.path, 'FixtureTeam');
+    assert.equal(save.config, edited);
+    output({ type: 'response', id: save.id, action: save.action, ok: true });
+    await settleForm();
+    assert.doesNotMatch(JSON.stringify(replies), /(?:raw|edited)-native-fixture/);
+
     modal.close();
     window.close();
     child.stdout.end();
