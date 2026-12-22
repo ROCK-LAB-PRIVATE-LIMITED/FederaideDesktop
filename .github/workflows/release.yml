@@ -131,7 +131,7 @@ jobs:
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
         with:
-          repository: ROCK-LAB-PRIVATE-LIMITED/federaide-lite
+          repository: ROCK-LAB-PRIVATE-LIMITED/federaide
           ref: refs/tags/${{ steps.engine.outputs.tag }}
           token: ${{ secrets.FEDERAIDE_SOURCE_TOKEN || github.token }}
           path: .sources/fedlite
