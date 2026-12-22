@@ -7,7 +7,7 @@ if [[ ! "$mobile_version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
     exit 1
 fi
 mobile_repo=${FEDERAIDE_MOBILE_SOURCE_REPO:-"$root/../FederaideMobile"}
-upstream_repo=${FEDLITE_SOURCE_REPO:-"$root/../federaide-lite"}
+upstream_repo=${FEDLITE_SOURCE_REPO:-"$root/../federaide"}
 temporary=$(mktemp -d)
 trap 'rm -rf "$temporary"' EXIT
 
