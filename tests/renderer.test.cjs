@@ -25,6 +25,13 @@ test('the staged Mobile renderer compiles for Electron in all supported language
         assert.ok(html.includes('receiveToolPreview(msg)'));
         assert.ok(html.includes('id="voice-waterfall"'));
         assert.ok(html.includes('id="cfg-voice-waterfall-direction"'));
+        for (const field of ['workers', 'evidence', 'length', 'attempts']) {
+            assert.ok(html.includes('id="cfg-research-' + field + '"'));
+            assert.ok(html.includes(uiText('mobile_research_' + field)));
+        }
+        assert.ok(html.includes('function renderResearchProgress('));
+        assert.ok(html.includes('research-panel'));
+        assert.ok(html.includes('perform_research'));
         assert.ok(html.includes('value="right-to-left"'));
         assert.ok(html.includes('value="left-to-right"'));
         assert.ok(html.includes('Meta+Enter Control+Enter'));

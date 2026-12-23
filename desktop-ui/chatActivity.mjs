@@ -307,6 +307,7 @@ export const chatActivity = () => `
             read: ${scriptText('read')}, run_terminal_command: ${scriptText('bash')},
             edit_file: ${scriptText('edit')}, save_file: ${scriptText('write')},
             renderpdf: ${scriptText('render_pdf')}, fetch_url: ${scriptText('fetch')},
+            perform_research: ${scriptText('mobile_lite_tool_label_perform_research')},
             search_web: ${scriptText('search')}, dispatch_subagent: ${scriptText('private_subagent')},
             send_team_dispatch: ${scriptText('cross_team_dispatch')}, update_core_memory: ${scriptText('core_memory')},
             search_episodic_memory: ${scriptText('search_memory')}, retrieve_episodic_memory: ${scriptText('recall_session')},
@@ -579,7 +580,7 @@ export const chatActivity = () => `
         }
 
         function toolParams(args) {
-            const primary = ['filepath', 'path', 'command', 'query', 'url', 'target_team', 'skill_name', 'section', 'session_id']
+            const primary = ['filepath', 'path', 'command', 'query', 'topic', 'url', 'target_team', 'skill_name', 'section', 'session_id']
                 .find(key => args[key] != null && args[key] !== '');
             const omit = new Set([primary, 'content', 'search', 'replace', 'input']);
             const display = value => (typeof value === 'object' ? JSON.stringify(value) : String(value))
@@ -713,6 +714,7 @@ export const chatActivity = () => `
             }
             const terminalID = args.session_id || args.job_id;
             if (isTerminalTool(name) && terminalID) agentShellRows.set(terminalID, entry.row);
+            if (name === 'perform_research') researchPanel(entry);
             if (name === 'dispatch_subagent') {
                 const tasks = Array.isArray(args.tasks) ? args.tasks : [args];
                 const workers = activityText(entry.row, '');
@@ -737,7 +739,75 @@ export const chatActivity = () => `
             pendingToolRows.set(key, queue);
         }
 
+        function researchPanel(entry) {
+            if (!entry.research) {
+                const panel = activityText(entry.row, '');
+                panel.className = 'research-panel';
+                const heading = activityText(panel, ${scriptText('mobile_research_planning')});
+                heading.className = 'research-heading';
+                heading.setAttribute('aria-live', 'polite');
+                entry.research = { panel, heading, workers: new Map() };
+            }
+            return entry.research;
+        }
+
+        function renderResearchProgress(entry, msg) {
+            const { panel, heading, workers } = researchPanel(entry);
+            if (!msg.evidence_target) {
+                if (msg.worker === 'Report' && msg.phase === 'reporting' && !entry.research.synthesis) {
+                    entry.research.synthesis = activityText(panel, ${scriptText('mobile_research_synthesis')});
+                }
+                return;
+            }
+            const id = msg.worker_progress_id;
+            let worker = workers.get(id);
+            if (!worker) {
+                const row = activityText(panel, '');
+                row.className = 'research-worker';
+                const title = activityText(row, msg.worker + ' · ' + msg.research_task);
+                title.className = 'research-task';
+                const phase = activityText(row, '');
+                phase.className = 'research-phase';
+                const bar = activityText(row, '', 'progress');
+                bar.setAttribute('aria-label', title.textContent);
+                const budget = activityText(row, '');
+                budget.className = 'research-budget';
+                const detail = activityText(row, '');
+                detail.className = 'research-detail';
+                worker = { row, phase, bar, budget, detail };
+                workers.set(id, worker);
+            }
+            worker.row.dataset.phase = msg.phase;
+            worker.phase.textContent = msg.phase === 'tool' ? toolDisplayName(msg.tool_name) : ({
+                queued: ${scriptText('mobile_subagent_queued')},
+                thinking: ${scriptText('mobile_subagent_thinking')},
+                screening: ${scriptText('mobile_research_screening')},
+                retrying: ${scriptText('mobile_research_retry')},
+                reporting: ${scriptText('mobile_subagent_reporting')},
+                complete: ${scriptText('mobile_subagent_done')},
+                failed: ${scriptText('mobile_lite_tool_error')},
+            }[msg.phase] || '');
+            worker.bar.max = msg.evidence_target;
+            worker.bar.value = Math.min(msg.evidence_target, Math.max(0, msg.evidence_tokens));
+            worker.budget.textContent = formatMobileText(${scriptText('mobile_research_budget')}, {
+                used: worker.bar.value, target: worker.bar.max, percent: Math.floor(100 * worker.bar.value / worker.bar.max),
+            });
+            worker.detail.textContent = msg.detail || '';
+            const done = Array.from(workers.values()).filter(w => w.row.dataset.phase === 'complete').length;
+            const label = formatMobileText(${scriptText('mobile_research_count')}, { done, total: workers.size });
+            if (heading.textContent !== label) heading.textContent = label;
+        }
+
         function updateSubagentProgress(msg) {
+            if (msg.evidence_target || (msg.worker === 'Report' && msg.phase === 'reporting')) {
+                const research = pendingToolRows.get(JSON.stringify([msg.agent, 'perform_research']))?.[0];
+                if (research) {
+                    const follow = isChatFollowing();
+                    renderResearchProgress(research, msg);
+                    if (follow) chatContainer.scrollTop = chatContainer.scrollHeight;
+                    return;
+                }
+            }
             const queue = pendingToolRows.get(JSON.stringify([msg.agent, 'dispatch_subagent'])) || [];
             let entry = queue.find(row => row.workerProgressRows?.has(msg.worker_progress_id));
             if (!entry && msg.phase === 'queued') {

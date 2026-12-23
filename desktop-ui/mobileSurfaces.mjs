@@ -55,6 +55,22 @@ export const mobileSurfaces = `
         .tool-collection-summary { min-width: 0; color: var(--text-main); }
 
         .response-timing { margin:.35rem .25rem 0; color:var(--text-muted); font: .75rem/1.45 var(--font-mono); }
+        .research-panel { display:none; margin:.45em 0 .6em; font: .82rem/1.4 var(--font-mono); }
+        .tool-activity:is([data-state="running"], [data-state="waiting"]) .research-panel { display:block; }
+        .research-heading { font-weight:600; }
+        .research-worker {
+            display:grid; grid-template-columns:minmax(0,1fr) minmax(0,max-content); align-items:center;
+            gap:.18em .7em; padding:.45em 0; border-bottom:1px solid var(--border-subtle);
+        }
+        .research-task { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+        .research-phase, .research-detail { color:var(--text-muted); overflow-wrap:anywhere; }
+        .research-task, .research-heading { color:var(--text-main); }
+        .research-budget { font-size:.9em; font-variant-numeric:tabular-nums; }
+        .research-worker progress { width:100%; min-width:0; height:.6em; accent-color:var(--activity-accent); }
+        .research-worker[data-phase="complete"] progress { accent-color:var(--brand-green); }
+        .research-detail { grid-column:1/-1; overflow-wrap:anywhere; }
+        .research-detail:empty, .tool-activity[data-level="compact"] .research-detail { display:none; }
+        .tool-activity:not([data-level="compact"]) .research-task { white-space:normal; overflow-wrap:anywhere; }
         .dispatch-workers { display:none; }
         .tool-activity:is([data-state="running"], [data-state="waiting"]) .dispatch-workers {
             display:flex; flex-wrap:wrap; gap:.4em; padding:.2em 0 .2em 1.4em;

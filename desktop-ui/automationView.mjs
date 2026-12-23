@@ -597,6 +597,10 @@ export const automationView = () => `
                 const output = item.tool_name === 'search_web' ? '' : result?.summary || item.text || '';
                 const failed = result?.type === 'tool_error' || result?.search_failed;
                 const state = result ? failed ? 'error' : 'success' : view.state === 'complete' ? 'paused' : 'running';
+                if (item.tool_name === 'perform_research' && state === 'running') {
+                    researchPanel(row.entry);
+                    for (const progress of item.research || []) renderResearchProgress(row.entry, progress);
+                }
                 const signature = JSON.stringify([state, output]);
                 if (row.signature !== signature) {
                     row.signature = signature;

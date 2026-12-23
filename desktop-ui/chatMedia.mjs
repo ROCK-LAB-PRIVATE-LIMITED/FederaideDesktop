@@ -330,6 +330,12 @@ export const chatMediaView = () => String.raw`
         }
 
         function toolPDFPath(name, output) {
+            if (name === 'perform_research') {
+                const [markdown, pdf] = output.split(/\r?\n/, 2);
+                if (/^research[\\/][\p{L}\p{N}_-]+\.[0-9]+[\\/][\p{L}\p{N}_-]+\.md$/u.test(markdown)
+                    && pdf === markdown.slice(0, -3) + '.pdf') return pdf;
+                return '';
+            }
             if (name === 'renderpdf') {
                 return output.match(/^Successfully rendered PDF to (.+\.pdf) \(\d+ page\(s\),/mi)?.[1] || '';
             }

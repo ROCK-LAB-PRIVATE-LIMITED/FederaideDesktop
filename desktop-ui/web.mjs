@@ -2019,6 +2019,22 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
                         <input type="number" id="cfg-max-search-results" class="form-control">
                     </div>
                 </div>
+                <div class="form-group">
+                    <label for="cfg-research-workers">${htmlText('mobile_research_workers')}</label>
+                    <input type="number" id="cfg-research-workers" class="form-control" min="1" max="10" step="1" required>
+                </div>
+                <div class="form-group">
+                    <label for="cfg-research-evidence">${htmlText('mobile_research_evidence')}</label>
+                    <input type="number" id="cfg-research-evidence" class="form-control" min="2048" max="128000" step="1" required>
+                </div>
+                <div class="form-group">
+                    <label for="cfg-research-length">${htmlText('mobile_research_length')}</label>
+                    <input type="number" id="cfg-research-length" class="form-control" min="256" max="32000" step="1" required>
+                </div>
+                <div class="form-group">
+                    <label for="cfg-research-attempts">${htmlText('mobile_research_attempts')}</label>
+                    <input type="number" id="cfg-research-attempts" class="form-control" min="10" max="100" step="1" required>
+                </div>
                 <div class="form-row">
                     <div class="form-group">
                         <label>${htmlText("mobile_scraper_max_bytes")}</label>
@@ -4956,6 +4972,10 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
             searxng_url: 'cfg-searxng-url',
             search_pacing_delay: 'cfg-search-delay',
             max_search_results: 'cfg-max-search-results',
+            max_research_agents: 'cfg-research-workers',
+            research_context_tokens: 'cfg-research-evidence',
+            research_min_length: 'cfg-research-length',
+            research_report_attempts: 'cfg-research-attempts',
             scraper_max_bytes: 'cfg-scraper-max-bytes',
             scraper_timeout: 'cfg-scraper-timeout',
             scraper_max_tokens: 'cfg-scraper-max-tokens',
@@ -5062,7 +5082,8 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
                 });
             } else {
                 title.innerText = formatMobileText(${scriptText("mobile_tool_authorization_tool_agent")}, { tool: toolDisplayName(msg.tool_name), agent: msg.agent_name });
-                description.innerText = mcpProposal ? String(msg.arguments?.review || '') :
+                description.innerText = msg.tool_name === 'perform_research' ? ${scriptText('mobile_research_approval')} :
+                    mcpProposal ? String(msg.arguments?.review || '') :
                     ${scriptText("mobile_the_agent_has_requested_execution_of_the_following")};
                 approve.innerText = ${scriptText("mobile_approve")};
             }

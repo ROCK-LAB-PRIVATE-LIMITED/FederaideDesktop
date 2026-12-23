@@ -47,6 +47,7 @@ export function bridgeError(code) {
     case 'team_restore_failed': return uiText('mobile_team_restore_failed');
     case 'team_invalid_url': return uiText('mobile_team_invalid_url');
     case 'team_git_missing': return uiText('mobile_team_git_missing');
+    case 'team_name_conflict': return uiText('team_name_conflict');
     case 'team_tag_collision': return uiText('mobile_team_tag_collision');
     case 'team_conflict': return uiText('mobile_team_conflict');
     case 'invalid_team': return uiText('mobile_invalid_team');
@@ -84,6 +85,7 @@ export function bridgeError(code) {
     case 'ide_git_failed': return uiText('mobile_git_failed');
     case 'ide_git_remote_failed': return uiText('mobile_git_remote_failed');
     case 'ide_git_credential_alert': return uiText('mobile_git_credential_alert');
+    case 'invalid_research_settings': return uiText('mobile_research_invalid');
     case 'subagent_context_invalid': return uiText('mobile_subagent_context_invalid');
     case 'agent_in_use': return uiText('mobile_agent_in_use');
     case 'engine_busy':
