@@ -60,6 +60,7 @@ const imports = [
     "import { rgbPicker, rgbPickerStyles, rgbPickerCode } from './rgbPicker';",
     "import { mobileSurfaces } from './mobileSurfaces';",
     "import { terminalView } from './terminalView';",
+    "import { freshChatMarkup, freshChatScript } from './freshChat';",
     "import { chatActivity } from './chatActivity';",
     "import { chatMediaView } from './chatMedia';",
     "import { voiceWaterfall } from './voiceWaterfall';",

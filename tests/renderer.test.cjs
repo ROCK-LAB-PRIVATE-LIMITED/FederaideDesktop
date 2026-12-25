@@ -15,10 +15,25 @@ test('the staged Mobile renderer compiles for Electron in all supported language
         setUILanguage(language);
         for (const id of ids) assert.ok(uiText(id).length, id);
         const html = createClientHTML('1.4.6');
+        assert.equal(html.match(/class="starter-card"/g).length, 2);
+        assert.ok(html.includes(uiText('mobile_starter_make_game')));
+        assert.ok(html.includes(uiText('mobile_deep_research')));
+        assert.match(html, /id="welcome-hero">\s*<h1 id="starter-title"><\/h1>\s*<p id="starter-subtitle"><\/p>/);
+        assert.match(html, /\.welcome-hero \{[^}]*text-align: center;/);
+        assert.ok(html.includes('linear-gradient(135deg, var(--brand-primary) 40%, var(--theme-secondary) 100%)'));
         assert.ok(html.includes('window.desktopHost.onMessage'));
         assert.ok(html.includes('window.__receiveFromBridge'));
         assert.ok(html.includes('id="mobile-ide"'));
         assert.ok(html.includes('desktop:show-terminal'));
+        assert.ok(html.includes("['/limits']"));
+        assert.ok(html.includes("ideRequest('ide_limits'"));
+        for (const id of ['cfg-image-search-provider', 'cfg-interrupt-mode', 'steering-now']) {
+            assert.ok(html.includes('id="' + id + '"'));
+        }
+        for (const tool of ['docx', 'pptx', 'xlsx', 'search_web_images']) {
+            assert.ok(html.includes(uiText('mobile_lite_tool_label_' + tool)));
+        }
+        assert.ok(html.includes('send_steering_now'));
         assert.ok(html.includes('contractor-profile-actions'));
         assert.ok(html.includes(uiText('mobile_search_attempts_summary')));
         assert.ok(html.includes(uiText('mobile_search_successful')));
@@ -159,7 +174,7 @@ test('the shared renderer follows Fedlite function key assignments and keeps dic
     let modal = false;
     const context = vm.createContext({
         chatInput: control,
-        slashCommands: ['/team', '/sessions', '/settings', '/edit', '/agents', '/runsettings'].map(command => [[command], '', () => calls.push(command)]),
+        slashCommands: ['/team', '/load', '/settings', '/edit', '/agents', '/runsettings'].map(command => [[command], '', () => calls.push(command)]),
         closeMobileIDE: () => { if (!ideRoot.hidden) calls.push('chat'); ideRoot.hidden = true; },
         toggleDrawer() {},
         ideRoot, ideRuns, ideWorkspace: workspace, ideDirectory: new Map(),
@@ -194,7 +209,7 @@ test('the shared renderer follows Fedlite function key assignments and keeps dic
     };
     assert.equal(key('keydown', 'F1'), false);
     vm.runInContext(`receiveFunctionKeys({
-        F1: '/team', F2: '/sessions', F3: '/settings', F4: '/edit', F5: '/agents', F6: 'cycle_view',
+        F1: '/team', F2: '/load', F3: '/settings', F4: '/edit', F5: '/agents', F6: 'cycle_view',
         F7: 'ide_create_folder', F8: 'ide_change_folder', F9: '/runsettings', F10: 'ide_venv_manager', F12: 'hold_mic',
     })`, context);
     for (const number of [1, 2, 3, 4, 5, 6, 6, 6, 7, 8, 9, 10]) key('keydown', 'F' + number);
@@ -216,7 +231,7 @@ test('the shared renderer follows Fedlite function key assignments and keeps dic
     key('keydown', 'F11');
     key('keyup', 'F11');
     assert.deepEqual(calls, [
-        '/team', '/sessions', '/settings', '/edit', '/agents', 'file', 'run', 'chat', 'folder',
+        '/team', '/load', '/settings', '/edit', '/agents', 'file', 'run', 'chat', 'folder',
         'workspace', '/runsettings', 'python', 'keyboard:start', 'keyboard:release',
         'keyboard:start', 'keyboard:cancel', 'workspace', 'keyboard:start', 'keyboard:release',
     ]);

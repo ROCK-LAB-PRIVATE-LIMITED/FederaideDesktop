@@ -141,6 +141,7 @@ export const automationView = () => `
         automationModal.style.display = 'flex';
     }
     function resetScheduleForm() {
+        teamPeerTarget = null;
         if (scheduleProposal) sendToBridge({ action: 'decline_schedule', call_id: scheduleProposal.call_id });
         scheduleProposal = null;
         automationPanel = '';
@@ -148,8 +149,13 @@ export const automationView = () => `
         automationRequest++;
     }
     function closeAutomation() {
+        const target = teamPeerTarget;
         resetScheduleForm();
         automationModal.style.display = 'none';
+        if (target) {
+            document.getElementById('teams-modal').style.display = 'flex';
+            target.button.focus();
+        }
     }
     document.getElementById('btn-tray-contractors').onclick = () => { toggleDrawer(false); openContractors(); };
     document.getElementById('btn-tray-background').onclick = () => { toggleDrawer(false); openBackgroundSessions(); };
@@ -415,6 +421,43 @@ export const automationView = () => `
         }
         draft.save.disabled = false;
     }
+    function confirmAgentDeletion(name) {
+        closeAutomation();
+        automationTitle('delete_agent', ${scriptText('mobile_delete')});
+        automationNode('p', ${scriptText('mobile_agent_delete_confirm')});
+        automationNode('h3', name);
+        automationAction(${scriptText('mobile_delete')}, () => {
+            if (automationPanel !== 'delete_agent') return;
+            sendToBridge({ action: 'delete_agent', name });
+            closeModals();
+        }, 'danger');
+        automationGoBack(closeAutomation, ${scriptText('mobile_cancel')});
+    }
+    let teamPeerTarget = null;
+    function renderTeamPeers(edit, active) {
+        const list = document.getElementById('team-peer-list');
+        list.replaceChildren();
+        if (!edit.peers?.length) {
+            list.textContent = ${scriptText('no_peer_teams_detected_on_this_channel')};
+            return;
+        }
+        if (!active) automationNode('p', ${scriptText('mobile_peer_activate')}, list);
+        for (const peer of edit.peers) {
+            const row = automationNode('div', '', list);
+            row.className = 'form-row';
+            const label = automationNode('span', peer, row);
+            label.style.flex = '1 1 120px';
+            if (!active) continue;
+            const button = automationButton(${scriptText('mobile_peer_permissions')}, () => {
+                closeAutomation();
+                teamPeerTarget = { path: edit.path, name: peer, button };
+                document.getElementById('teams-modal').style.display = 'none';
+                automationTitle('dispatch', automationText.dispatch);
+                automationNode('h3', peer);
+                automationSend('dispatch_policy_get', { path: edit.path, name: peer });
+            }, row);
+        }
+    }
     function openDispatchPolicy() {
         closeAutomation();
         automationTitle('dispatch', automationText.dispatch);
@@ -439,11 +482,11 @@ export const automationView = () => `
             message.policy.tools?.includes(tool), 'checkbox')]));
         automationAction(${scriptText('mobile_ide_save')}, () => appWebView?.postMessage(JSON.stringify({
             type: '_schedule_authorize', action: 'dispatch_policy_save', path: message.team,
-            name: message.peer, revision: message.revision,
+            name: message.peer, revision: message.revision, value: String(automationRequest),
             settings: { tools: [...selected].filter(([, field]) => field.checked).map(([tool]) => tool),
                 state: { memory: memory.checked, affect: affect.checked } },
         })));
-        automationGoBack(openDispatchPolicy);
+        automationGoBack(teamPeerTarget ? closeAutomation : openDispatchPolicy);
     }
     function rememberBackgroundPosition() {
         if (!backgroundSelected || backgroundLoaded !== backgroundSelected) return;
@@ -807,10 +850,14 @@ export const automationView = () => `
                 if (automationPanel === 'dispatch') showDispatchPeers(msg);
                 break;
             case 'dispatch_policy_get':
-                if (automationPanel === 'dispatch') editDispatchPolicy(msg);
+                if (automationPanel === 'dispatch' && (!teamPeerTarget ||
+                    (msg.team === teamPeerTarget.path && msg.peer === teamPeerTarget.name))) editDispatchPolicy(msg);
                 break;
             case 'dispatch_policy_save':
-                if (automationPanel === 'dispatch_edit') openDispatchPolicy();
+                if (automationPanel === 'dispatch_edit') {
+                    if (teamPeerTarget) closeAutomation();
+                    else openDispatchPolicy();
+                }
                 showNotice(automationText.saved, true);
                 break;
             case 'save_schedule':

@@ -4,6 +4,7 @@ import { automationPanels, automationView } from './automationView.mjs';
 import { rgbPicker, rgbPickerStyles, rgbPickerCode } from './rgbPicker.mjs';
 import { mobileSurfaces } from './mobileSurfaces.mjs';
 import { terminalView } from './terminalView.mjs';
+import { freshChatMarkup, freshChatScript } from './freshChat.mjs';
 import { chatActivity } from './chatActivity.mjs';
 import { chatMediaView } from './chatMedia.mjs';
 import { voiceWaterfall } from './voiceWaterfall.mjs';
@@ -48,6 +49,7 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
             --user-bubble-bg: var(--bg-card);
             --code-block-bg: var(--bg-base);
             --brand-primary: #7aa2f7;
+            --theme-secondary: #bb9af7;
             --brand-teal: #7dcfff;
             --brand-green: #9ece6a;
             --brand-yellow: #e0af68;
@@ -579,7 +581,7 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
             font-family: var(--font-display);
             font-size: 1.5rem;
             font-weight: normal;
-            background: linear-gradient(135deg, var(--text-main) 40%, var(--brand-primary) 100%);
+            background: linear-gradient(135deg, var(--brand-primary) 40%, var(--theme-secondary) 100%);
             -webkit-background-clip: text;
             -webkit-text-fill-color: transparent;
             margin-bottom: 0.5rem;
@@ -589,21 +591,28 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
             font-size: 0.88rem;
             margin-bottom: 1.5rem;
         }
-        .hero-suggestions-grid {
-            display: grid;
-            grid-template-columns: 1fr;
-            gap: 10px;
+        .starter-card {
+            display: flex; align-items: center; margin-top: .7rem;
+            background: var(--bg-surface); border: 1px solid var(--border-subtle);
+            border-radius: calc(var(--ui-radius, 6px) + 8px);
         }
-        .hero-suggestion-card {
-            background: var(--bg-surface);
-            border: 1px solid var(--border-subtle);
-            padding: 0.85rem;
-            border-radius: 12px;
-            cursor: pointer;
-            text-align: left;
+        .starter-card button {
+            color: inherit; font: inherit; cursor: pointer; border: 0; background: transparent;
+            text-align: start; border-radius: inherit; touch-action: manipulation;
         }
-        .hero-suggestion-card h4 { font-size: 0.85rem; color: var(--text-main); margin-bottom: 2px; }
-        .hero-suggestion-card p { font-size: 0.78rem; color: var(--text-dim); margin-bottom: 0; }
+        .starter-card button:focus-visible { outline: 2px solid var(--border-focus); }
+        .starter-card button:is(:hover, :active) { background: var(--bg-hover); }
+        .starter-pick {
+            display: flex; align-items: center; gap: .8rem; min-width: 0; flex: 1;
+            padding: 1rem; overflow-wrap: anywhere;
+        }
+        .starter-icon {
+            flex: none; display: grid; place-items: center; color: var(--brand-teal);
+            background: var(--bg-card); width: 2.45rem; height: 2.45rem; border-radius: 30%;
+        }
+        #starter-game .starter-icon { color: var(--theme-secondary); }
+        .starter-pick strong { display: block; font-size: .96rem; }
+        .starter-example { display: block; color: var(--text-muted); margin-top: .25rem; font-size: .88rem; line-height: 1.45; }
 
         .message-block {
             display: flex;
@@ -1540,22 +1549,7 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
         <!-- STREAMING CHAT AREA -->
         <div id="chat-notice" role="status" hidden></div>
         <div id="chat-container">
-            <div class="welcome-hero" id="welcome-hero">
-                <h1>${htmlText("mobile_what_will_your_agents_explore_today")}</h1>
-                <p>${htmlText("mobile_collaborative_multi_agent_intelligence_and_autonomous_task_execution")}</p>
-                <div class="hero-suggestions-grid">
-                    <button class="hero-suggestion-card" onclick="showTerminal(false)">
-                        <h4>${htmlText("mobile_lite_terminal")}</h4>
-                    </button>
-                    <button class="hero-suggestion-card" onclick="showCommandHelp()">
-                        <h4>${htmlText("mobile_lite_commands")}</h4>
-                    </button>
-                    <button class="hero-suggestion-card" id="suggest-code-review" type="button">
-                        <h4>${htmlText("mobile_code_review")}</h4>
-                        <p>${htmlText("mobile_inject_workspace_files_directly_into_the_prompt_bar")}</p>
-                    </button>
-                </div>
-            </div>
+            ${freshChatMarkup()}
         </div>
 
         ${automationPanels('background')}
@@ -1599,6 +1593,7 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
             </div>
             <div id="compression-progress" class="memory-operation" role="status" hidden>${htmlText('mobile_compress_working')}<progress aria-label="${htmlText('mobile_compress_working')}"></progress></div>
             <div id="turn-queue" hidden>
+                <button id="steering-now" class="modal-btn btn-secondary" type="button" hidden>${htmlText('mobile_steering_now')}</button>
                 <span id="turn-queue-label" aria-live="polite"></span>
                 <button id="turn-queue-resume" class="modal-btn btn-secondary" type="button" hidden>${htmlText('mobile_lite_resume_queue')}</button>
             </div>
@@ -1923,7 +1918,7 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
                 </div>
 
                 <!-- Tool Abilities Table -->
-                <div class="section-header">${htmlText("mobile_agent_tool_permissions")}</div>
+                <div id="agent-tools-heading" tabindex="-1" class="section-header">${htmlText("mobile_agent_tool_permissions")}</div>
                 <p class="modal-note">${htmlText('mobile_ide_agent_tool_help')}</p>
                 <table class="abilities-table">
                     <thead>
@@ -1995,7 +1990,23 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
                         <input type="number" id="cfg-chat-width" class="form-control" min="20" max="100">
                     </div>
                 </div>
+                <div class="form-group">
+                    <label for="cfg-interrupt-mode">${htmlText('mobile_interrupt_mode')}</label>
+                    <select id="cfg-interrupt-mode" class="form-control">
+                        <option value="steer">${htmlText('mobile_interrupt_steer')}</option>
+                        <option value="immediate">${htmlText('mobile_interrupt_immediate')}</option>
+                    </select>
+                    <small>${htmlText('mobile_interrupt_note')}</small>
+                </div>
                 <div class="section-header">${htmlText("mobile_search_scraping_parameters")}</div>
+                <div class="form-group">
+                    <label for="cfg-image-search-provider">${htmlText('mobile_image_provider')}</label>
+                    <select id="cfg-image-search-provider" class="form-control">
+                        <option value="openverse">${htmlText('mobile_image_openverse')}</option>
+                        <option value="google">${htmlText('mobile_image_google')}</option>
+                    </select>
+                    <small>${htmlText('mobile_google_images_warning')}</small>
+                </div>
                 <div class="form-row">
                     <div class="form-group">
                         <label for="cfg-search-provider">${htmlText('mobile_lite_search_provider')}</label>
@@ -2270,8 +2281,7 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
                         <button type="button" class="modal-btn btn-secondary" id="btn-team-sync">${htmlText("mobile_sync_now")}</button>
                     </div>
                     <div class="section-header">${htmlText("mobile_team_peers")}</div>
-                    <p id="team-peer-list" style="white-space:pre-wrap">
-                    </p>
+                    <div id="team-peer-list" style="display:grid;gap:8px;overflow-wrap:anywhere"></div>
                     <div class="form-row">
                         <button type="button" class="modal-btn btn-secondary" id="btn-team-publish">${htmlText("mobile_team_publish")}</button>
                         <button type="button" class="modal-btn btn-secondary" id="btn-team-peers">${htmlText("sync_list_peer_teams_on")}</button>
@@ -3092,8 +3102,7 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
             chatInput.focus();
         }
 
-        document.getElementById('suggest-code-review').onclick = () =>
-            setPromptText(${scriptText('mobile_lite_code_review_prompt')});
+        ${freshChatScript()}
 
         function updateViewportHeight() {
             if (window.visualViewport) {
@@ -3478,7 +3487,7 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
             document.getElementById('workspace-git-actions').hidden = !edit.workspace_configured;
             document.getElementById('team-workspace-path').textContent = edit.workspace_path || '';
             document.getElementById('btn-team-restore').hidden = Boolean(edit.path);
-            document.getElementById('team-peer-list').textContent = (edit.peers || []).join('\\n') || ${scriptText("no_peer_teams_detected_on_this_channel")};
+            renderTeamPeers(edit, cachedTeams.some(team => team.is_active && team.path === edit.path));
             teamCredentialPresence = edit.configured || {};
             resetTeamSecrets(teamCredentialPresence);
 
@@ -3983,11 +3992,10 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
                         window._isReplayingHistory = true;
                         setTimeout(() => { window._isReplayingHistory = false; }, 400);
                         clearLiteActivity();
-                        chatContainer.innerHTML = '';
-                        if (welcomeHero) {
-                            welcomeHero.style.display = 'block';
-                            chatContainer.appendChild(welcomeHero);
-                        }
+                        // Restore the greeting before refreshing its document-bound fields.
+                        chatContainer.replaceChildren(welcomeHero);
+                        welcomeHero.style.display = 'block';
+                        refreshFreshChat();
                         activeAgentMessages.clear();
                         workingAgentsMap.clear();
                         workingIndicator.style.display = "none";
@@ -4393,6 +4401,12 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
 
         chatInput.addEventListener('keydown', event => {
             if (event.isComposing) return;
+            if (event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey &&
+                event.key.toLowerCase() === 's' && !steeringNow.hidden && !document.getElementById('app-main').classList.contains('background-chat-open')) {
+                event.preventDefault();
+                if (!event.repeat) steeringNow.click();
+                return;
+            }
             if (event.key === 'Escape' && currentSuggestions.length) {
                 renderSuggestions({ matches: [] });
                 return;
@@ -4684,7 +4698,9 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
         function agentSaveLabel() {
             return agentEditorMode === 'add' ? ${scriptText("mobile_save_as_new")} : ${scriptText("mobile_save_changes")};
         }
-        function openAgentConfig(targetName, mode = 'manage') {
+        let jumpToTools = false;
+        function openAgentConfig(targetName, mode = 'manage', tools = false) {
+            jumpToTools = tools;
             agentEditorMode = mode;
             document.getElementById('cfg-agent-status-msg').textContent = '';
             document.getElementById('agent-editor-title').textContent = mode === 'add' ? ${scriptText("mobile_add_agent")} : ${scriptText("mobile_agent_configuration")};
@@ -4715,6 +4731,12 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
             populateAgentModal(agent, msg.all_tools, msg.tool_permissions, msg.mcp_tools, msg.active_skills);
             document.getElementById('btn-save-agent').disabled = false;
             document.getElementById('btn-delete-agent').disabled = false;
+            if (jumpToTools) {
+                jumpToTools = false;
+                const heading = document.getElementById('agent-tools-heading');
+                heading.focus();
+                heading.scrollIntoView({ block: 'start' });
+            }
         }
 
         function updateAuthButtonVisibility(presetValue) {
@@ -4904,9 +4926,7 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
 
         document.getElementById('btn-save-agent').onclick = () => saveAgent(agentEditorMode === 'add');
         document.getElementById('btn-delete-agent').onclick = () => {
-            const name = document.getElementById('cfg-agent-name').value;
-            sendToBridge({ action: "delete_agent", name });
-            closeModals();
+            if (requestedAgentName) confirmAgentDeletion(requestedAgentName);
         };
 
         function saveAgent(isNew) {
@@ -4968,6 +4988,8 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
             user_color: 'cfg-user-color',
             chat_alignment: 'cfg-chat-alignment',
             chat_width_percent: 'cfg-chat-width',
+            interrupt_mode: 'cfg-interrupt-mode',
+            image_search_provider: 'cfg-image-search-provider',
             search_provider: 'cfg-search-provider',
             searxng_url: 'cfg-searxng-url',
             search_pacing_delay: 'cfg-search-delay',

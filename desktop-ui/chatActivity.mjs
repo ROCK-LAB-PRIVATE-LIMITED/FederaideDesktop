@@ -13,6 +13,7 @@ export const chatActivity = () => `
         let turnStatusTimer;
         const turnQueue = document.getElementById('turn-queue');
         const turnQueueLabel = document.getElementById('turn-queue-label');
+        const steeringNow = document.getElementById('steering-now');
         const turnQueueResume = document.getElementById('turn-queue-resume');
         const providerTimers = document.getElementById('provider-timers');
         const providerCountdowns = new Map();
@@ -123,14 +124,22 @@ export const chatActivity = () => `
                 for (const entry of pendingMediaRows) requestFullToolOutput(entry);
             }
             const queued = msg.queued || [];
+            const pending = msg.pending_steering > 0 && !!msg.session_id && !!msg.team;
+            steeringNow.hidden = !pending;
+            steeringNow.disabled = false;
+            steeringNow.onclick = pending ? () => {
+                steeringNow.disabled = true;
+                sendToBridge({ action: 'send_steering_now', session_id: msg.session_id, path: msg.team });
+            } : null;
             const notes = [];
+            if (pending) notes.push(msg.waiting_tool ? ${scriptText('mobile_steering_tool')} : ${scriptText('mobile_steering_agent')});
             if (queued.length) notes.push(formatMobileText(${scriptText('mobile_lite_queued_agents')}, { agents: queued.join(', ') }));
             if (msg.paused) notes.push(${scriptText('mobile_lite_queue_paused')});
             turnQueueLabel.textContent = notes.join(' · ');
             turnQueue.hidden = !notes.length;
             turnQueueResume.hidden = !msg.paused;
             clearTimeout(turnStatusTimer);
-            if (msg.busy) turnStatusTimer = setTimeout(() => sendToBridge({ action: 'get_turn_status' }), 1800);
+            if (msg.busy) turnStatusTimer = setTimeout(() => sendToBridge({ action: 'get_turn_status' }), pending ? 500 : 1800);
         }
 
         turnQueueResume.onclick = () => {
@@ -307,6 +316,8 @@ export const chatActivity = () => `
             read: ${scriptText('read')}, run_terminal_command: ${scriptText('bash')},
             edit_file: ${scriptText('edit')}, save_file: ${scriptText('write')},
             renderpdf: ${scriptText('render_pdf')}, fetch_url: ${scriptText('fetch')},
+            search_web_images: toolLabels.search_web_images, docx: toolLabels.docx,
+            xlsx: toolLabels.xlsx, pptx: toolLabels.pptx,
             perform_research: ${scriptText('mobile_lite_tool_label_perform_research')},
             search_web: ${scriptText('search')}, dispatch_subagent: ${scriptText('private_subagent')},
             send_team_dispatch: ${scriptText('cross_team_dispatch')}, update_core_memory: ${scriptText('core_memory')},

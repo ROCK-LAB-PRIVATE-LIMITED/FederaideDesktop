@@ -283,6 +283,21 @@ export const ideStyles = `
 
 export const ideView = () => String.raw`
         const ideLabels = ${scriptTextMap('mobile_ide_')};
+        let ideLimits = {};
+        function ideLimit(key, fallback) {
+            return (ideLimits[key] ?? fallback) || Infinity;
+        }
+        function showIDELimits(text) {
+            ideRequest('ide_limits', { text }, msg => {
+                if (!msg.ok) { showCommandOutput(ideLabels.limits, msg.error); return; }
+                const display = (key, n) => !n ? 'unlimited' :
+                    ['copy', 'file'].includes(key) ? n / 1024 + ' KiB' : String(n);
+                const keys = msg.key ? [msg.key] : Object.keys(msg.limits);
+                const lines = keys.map(key => key + ' = ' + display(key, msg.limits[key]) +
+                    ' (' + display(key, msg.defaults[key]) + ')');
+                showCommandOutput(ideLabels.limits, lines.join('\n') + '\n\n' + ideLabels.limits_usage);
+            });
+        }
         ${ideCSVCode}
         const ideRoot = document.getElementById('mobile-ide');
         const ideTabs = document.getElementById('ide-tabs');
@@ -319,6 +334,7 @@ export const ideView = () => String.raw`
         }
 
         function receiveIDE(msg) {
+            if (msg.ok && msg.limits) ideLimits = msg.limits;
             const respond = ideRequests.get(msg.value);
             ideRequests.delete(msg.value);
             if (respond) respond(msg);
@@ -1055,7 +1071,7 @@ export const ideView = () => String.raw`
 
         function renderIDESyntax(code, source, language) {
             try {
-                if (source.length <= 160000 && language && window.hljs?.getLanguage(language)) {
+                if (source.length <= ideLimit('highlight_chars', 160000) && language && window.hljs?.getLanguage(language)) {
                     code.innerHTML = window.hljs.highlight(source, { language, ignoreIllegals: true }).value;
                 } else code.textContent = source;
             } catch (_) { code.textContent = source; }
@@ -1381,7 +1397,7 @@ export const ideView = () => String.raw`
             if (mode === 'csv') {
                 file.csv ||= parseCSV(file.draft);
                 if (!file.csv) { ideNotice(ideLabels.csv_invalid, true); return; }
-                if (file.csv.rows.length > 10000 || ideCSVColumns(file.csv.rows) > 500) {
+                if (file.csv.rows.length > ideLimit('csv_rows', 10000) || ideCSVColumns(file.csv.rows) > ideLimit('csv_columns', 500)) {
                     ideNotice(ideLabels.csv_large, true);
                     return;
                 }
@@ -1413,7 +1429,7 @@ export const ideView = () => String.raw`
 
         function renderIDEFileDiff(file) {
             const before = file.externalText ?? file.opened;
-            if (file.draft.length + before.length > 160000) {
+            if (file.draft.length + before.length > ideLimit('diff_chars', 160000)) {
                 file.diff.replaceChildren();
                 file.diffSheet = null;
                 file.editorRibbon.hidden = false;
@@ -1462,6 +1478,27 @@ export const ideView = () => String.raw`
             if (empty) ideNotice(ideLabels.no_changes);
         }
 
+        // Even six-byte JSON escapes fit the bridge's 24 MiB line budget.
+        function sendIDEFile(fields, text, done) {
+            const chunk = 2 * 1024 * 1024;
+            if (text.length <= chunk) return ideRequest('ide_save', { ...fields, text }, done);
+            const session_id = Date.now() + '-' + (++ideRequestSequence);
+            let start = 0, page = 0;
+            function sendPart() {
+                let end = Math.min(text.length, start + chunk);
+                if (end < text.length && /[\uD800-\uDBFF]/.test(text[end - 1])) end--;
+                const operation = end === text.length ? 'finish' : 'more';
+                ideRequest('ide_save_part', {
+                    ...fields, session_id, page: page++, operation, text: text.slice(start, end)
+                }, msg => {
+                    if (!msg.ok || operation === 'finish') return done(msg);
+                    start = end;
+                    sendPart();
+                });
+            }
+            sendPart();
+        }
+
         function saveIDEFileDraft(file, run = false) {
             if (file.pending) return;
             if (!file.dirty) { if (run) startIDEExecution(file); return; }
@@ -1470,7 +1507,7 @@ export const ideView = () => String.raw`
             file.pending = true;
             file.actions.forEach(button => { button.disabled = true; });
             ideNotice(ideLabels.saving);
-            ideRequest('ide_save', { workspace: file.workspace, path: file.path, text, revision: file.revision }, msg => {
+            sendIDEFile({ workspace: file.workspace, path: file.path, revision: file.revision }, text, msg => {
                 file.pending = false;
                 file.actions.forEach(button => { button.disabled = false; });
                 if (!msg.ok) { if (ideActive === file) ideNotice(msg.error, true); return; }
@@ -1516,7 +1553,7 @@ export const ideView = () => String.raw`
         function startIDEExecution(file) {
             if (!file.language) { ideNotice(ideLabels.no_runner, true); return; }
             if (!window.Terminal || !window.FitAddon) { ideNotice(ideLabels.run_failed, true); return; }
-            if (ideExecutions.size >= 12) { ideNotice(ideLabels.tab_limit, true); return; }
+            if (ideExecutions.size >= ideLimit('tabs', 12)) { ideNotice(ideLabels.tab_limit, true); return; }
             const key = 'ide-' + Date.now() + '-' + (++ideRequestSequence);
             const node = activityText(ideRuns, '');
             node.className = 'ide-run';

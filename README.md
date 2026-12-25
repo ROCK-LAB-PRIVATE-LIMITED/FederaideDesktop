@@ -1,11 +1,33 @@
 # FEDERaiDE Desktop
 
+[![CI and release](https://github.com/ROCK-LAB-PRIVATE-LIMITED/FederaideDesktop/actions/workflows/release.yml/badge.svg?branch=main&event=push)](https://github.com/ROCK-LAB-PRIVATE-LIMITED/FederaideDesktop/actions/workflows/release.yml) [![JavaScript line coverage](https://github.com/ROCK-LAB-PRIVATE-LIMITED/FederaideDesktop/releases/latest/download/ci-js-lines.png)](https://github.com/ROCK-LAB-PRIVATE-LIMITED/FederaideDesktop/actions/workflows/release.yml)
+
+[![Latest release](https://img.shields.io/github/v/release/ROCK-LAB-PRIVATE-LIMITED/FederaideDesktop?color=0969da)](https://github.com/ROCK-LAB-PRIVATE-LIMITED/FederaideDesktop/releases/latest) [![Release downloads](https://img.shields.io/github/downloads/ROCK-LAB-PRIVATE-LIMITED/FederaideDesktop/total?color=087c76)](https://github.com/ROCK-LAB-PRIVATE-LIMITED/FederaideDesktop/releases) [![Last commit](https://img.shields.io/github/last-commit/ROCK-LAB-PRIVATE-LIMITED/FederaideDesktop)](https://github.com/ROCK-LAB-PRIVATE-LIMITED/FederaideDesktop/commits/main) [![Stars](https://img.shields.io/github/stars/ROCK-LAB-PRIVATE-LIMITED/FederaideDesktop?style=flat)](https://github.com/ROCK-LAB-PRIVATE-LIMITED/FederaideDesktop/stargazers) [![AGPL v3](https://img.shields.io/badge/license-AGPL--3.0-6d48a8)](LICENSE)
+
+[![macOS · Windows · Linux](https://img.shields.io/badge/platforms-macOS%20%7C%20Windows%20%7C%20Linux-374151)](https://github.com/ROCK-LAB-PRIVATE-LIMITED/FederaideDesktop/releases)
+
 FEDERaiDE brings the Mobile chat and IDE to macOS, Windows, and Linux. Desktop runs Fedlite and agent tools in an isolated Lima sandbox.
+
+### Starting a chat
+
+Choose **Deep Research** or **Make a game** to put an editable prompt in the composer. Start a new chat to see another pair of suggestions. Each category has ten ideas. Game prompts default to a touch-friendly HTML, CSS and JavaScript game in one offline file. You can change the engine before sending.
+
+### Steering, Office files and image search
+
+In Settings, **Steer** waits for the current tool or reply. Tap **Send now** or press **Ctrl+S** in the chat input to interrupt and send queued messages. **Immediate** does this automatically. Both hard interrupts stop the active batch and background terminal jobs. Ctrl+S in the IDE still saves your file.
+
+Agents can inspect, create and edit Word, Excel and PowerPoint files in the workspace. For example, ask an agent to center pictures in a DOCX, add figure captions and verify the saved copy. Review each tool’s permissions in the agent editor.
+
+Image search defaults to Openverse. For Google Images, choose it in Settings and configure the SearXNG URL. Check the source licence before reusing images. Use `/limits image_results 3` to request up to three results per search.
 
 1. Download the installer for your platform from [Releases](https://github.com/ROCK-LAB-PRIVATE-LIMITED/FederaideDesktop/releases).
 2. Launch FEDERaiDE and let it prepare the sandbox. Set a keyring password, then add an agent and choose its provider and model.
 3. Start a chat. Open the sidebar for teams, agents, themes, voice, and settings. Type **/** to discover chat commands.
 4. Open **IDE** to browse, edit, and run workspace files. Open **Actions → Git** in the IDE to review changes, stage files, commit, and manage remotes. Use the terminal button for an interactive sandbox shell.
+
+Use `/limits` in chat to view IDE limits and their defaults. Set `/limits file 16MiB` to raise the 1 MiB file limit, or `/limits file unlimited` to remove it. Bare sizes use KiB. `/limits file reset` restores one setting and `/limits reset` restores all IDE defaults. Settings persist on this installation. Very large files can exhaust available memory.
+
+Use `tabs` for open execution tabs and `runs` for simultaneous runs. Other keys include `lines`, `copy`, `selection_entries`, `csv_rows`, `csv_columns`, `csv_undo`, `csv_paste_chars`, `diff_chars` and `highlight_chars`.
 
 In **Voice**, choose an agent and enable speech or dictation. For offline dictation, select **On-device Whisper**, choose a size and language, download the model, and save. Hold **Send** or **F12** to record. The composer shows a live audio waterfall while the microphone is capturing and inserts the transcript when you release.
 
@@ -14,6 +36,12 @@ For VoxFederaide speech, describe the voice, listen to the preview, and accept t
 Desktop uses the Mobile scheduler, background-session manager, and contractor editor. Install and authenticate coding harnesses inside the sandbox shown by the desktop window. The contractor editor searches the sandbox’s `PATH`, including `/home/federate/.local/bin`. Use an absolute sandbox path for executables outside `PATH`.
 
 Each team opens its own **workspace** folder by default. Open the active workspace from the View menu. The View menu also opens the isolated desktop display for graphical programs. The old **FederateWorkspace** folder remains available under your home folder, inside **Documents** on macOS.
+
+Open **Teams** and choose **Permissions** beside a peer of the active team to control which tools, memory and affect it may use for incoming requests. Confirm changes with your master password. You can also use `/dispatch_permissions`.
+
+Use `/tools` to jump to the active agent’s tool settings. Use `/safe`, `/semi` or `/yolo` to select an operating mode.
+
+Run `/team workspace whitelist` to view the active team’s Git checkpoint rules. Supply extensions or filenames to replace the list, for example `/team workspace whitelist .go .md Makefile`. Use `/team workspace whitelist reset` to restore defaults.
 
 **F1–F5** open Teams, Sessions, Settings, the active agent editor, and the agent picker. **F6** cycles through chat, the IDE, and open executions. **F7** creates a folder, **F8** switches the active workspace directory, and **F9** opens Run Settings. **F10** opens the Python executable field, where you can select an existing virtual environment's interpreter.
 

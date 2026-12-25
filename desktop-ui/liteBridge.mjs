@@ -85,6 +85,7 @@ export function bridgeError(code) {
     case 'ide_git_failed': return uiText('mobile_git_failed');
     case 'ide_git_remote_failed': return uiText('mobile_git_remote_failed');
     case 'ide_git_credential_alert': return uiText('mobile_git_credential_alert');
+    case 'steering_context_changed': return uiText('mobile_steering_changed');
     case 'invalid_research_settings': return uiText('mobile_research_invalid');
     case 'subagent_context_invalid': return uiText('mobile_subagent_context_invalid');
     case 'agent_in_use': return uiText('mobile_agent_in_use');
@@ -152,6 +153,10 @@ export function bridgeError(code) {
       return uiText('mobile_ide_settings_failed');
     case 'ide_workspace_changed':
       return uiText('mobile_ide_workspace_changed');
+    case 'ide_limit_exceeded':
+      return uiText('mobile_ide_limit_exceeded');
+    case 'ide_limits_usage':
+      return uiText('mobile_ide_limits_usage');
     case 'ide_file_unsupported':
       return uiText('mobile_ide_file_unsupported');
     case 'ide_open_failed':
@@ -416,7 +421,7 @@ export function scheduleAuthorization(message) {
       ...(settings.state?.memory ? [uiText('mobile_automation_memory')] : []),
       ...(settings.state?.affect ? [uiText('mobile_automation_affect')] : []),
     ].join('\n');
-    return { request: { action, path, name, revision, settings }, summary, dispatch: true };
+    return { request: { action, path, name, revision, settings, value: message.value }, summary, dispatch: true };
   }
   if (action === 'delete_schedule') {
     return typeof name === 'string' && name ? { request: { action, path, name }, summary: message.summary || name, deleting: true } : null;

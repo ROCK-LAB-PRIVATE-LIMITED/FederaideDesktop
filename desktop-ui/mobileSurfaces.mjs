@@ -252,5 +252,11 @@ export const mobileSurfaces = `
         .chat-media-viewport img[hidden], .chat-media-viewer-status[hidden] { display: none; }
         .chat-media-viewer-status { position: absolute; text-align: center; padding: 12px; pointer-events: none; }
         #turn-queue { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
+        #steering-now[hidden], .background-chat-open #steering-now { display: none; }
+        #steering-now { flex: none; padding: 5px 9px; font-size: .78rem; }
+        #steering-now::before { content: ''; display: inline-block; width: .7em; height: .7em;
+            margin-right: .45em; border: 2px solid currentColor; border-right-color: transparent;
+            border-radius: 50%; animation: dispatch-spin .9s linear infinite; }
+        @media (prefers-reduced-motion: reduce) { #steering-now::before { animation: none; } }
         #turn-queue-label { flex: 1; min-width: 0; color: var(--text-muted); font-size: .76rem; overflow-wrap: anywhere; }
 `;

@@ -7,9 +7,8 @@ export const liteCommands = () => `
                 if (arg && arg !== 'full' && arg !== 'inline') return false;
                 showTerminal(arg === 'full');
             }],
-            [['/new', '/clear', '/clear_all'], ${scriptText('mobile_new_conversation')}, () => sendToBridge({ action: 'clear_all' })],
-            [['/new_nomem', '/clear_nomem'], ${scriptText('mobile_lite_new_no_memory')}, () => sendToBridge({ action: 'clear_all', no_memory: true })],
-            [['/sessions'], ${scriptText('mobile_lite_sessions')}, () => toggleDrawer(true)],
+            [['/new'], ${scriptText('mobile_new_conversation')}, () => sendToBridge({ action: 'clear_all' })],
+            [['/new_nomem'], ${scriptText('mobile_lite_new_no_memory')}, () => sendToBridge({ action: 'clear_all', no_memory: true })],
             [['/load'], ${scriptText('mobile_lite_sessions')}, arg => {
                 if (!arg) toggleDrawer(true);
                 else {
@@ -23,31 +22,32 @@ export const liteCommands = () => `
                 (dropdownAgentsList.querySelector('.dropdown-agent-item.active') ||
                     dropdownAgentsList.querySelector('.dropdown-agent-item'))?.focus();
             }],
-            [['/select', '/select_agent'], ${scriptText('mobile_lite_select_agent')}, arg => {
+            [['/select'], ${scriptText('mobile_lite_select_agent')}, arg => {
                 if (!arg) return false;
                 sendToBridge({ action: 'select_agent', name: arg });
             }],
-            [['/edit', '/edit_agent', '/edit_agents', '/tools'], ${scriptText('mobile_lite_agent_settings')}, editAgentFromCommand],
-            [['/inner_life', '/mood'], ${scriptText('mobile_lite_inner_life')}, arg => {
+            [['/edit'], ${scriptText('mobile_lite_agent_settings')}, editAgentFromCommand],
+            [['/tools'], ${scriptText('mobile_agent_tool_permissions')}, arg => {
+                const agent = arg && cachedAgents.find(item => item.name.toLowerCase() === arg.toLowerCase());
+                if (arg && !agent) return false;
+                openAgentConfig(agent?.name, 'manage', true);
+            }],
+            [['/mood'], ${scriptText('mobile_lite_inner_life')}, arg => {
                 const agent = arg ? cachedAgents.find(item => item.name.toLowerCase() === arg.toLowerCase()) : null;
                 if (arg && !agent) return false;
                 openInnerLife(agent?.name);
             }],
             [['/video'], ${scriptText('mobile_video_description')}, arg => sendToBridge({ action: 'video_settings', text: arg })],
             [['/settings'], ${scriptText('mobile_global_settings')}, applySlashSetting],
-            [['/align'], ${scriptText('mobile_lite_chat_alignment')}, arg => applySlashSetting(arg ? 'chat_alignment ' + arg : '')],
-            [['/width'], ${scriptText('mobile_lite_chat_width')}, arg => applySlashSetting(arg ? 'chat_width_percent ' + arg.replace(/%$/, '') : '')],
-            [['/team', '/teams'], ${scriptText('mobile_manage_teams')}, arg => {
-                if (!arg || arg === 'list') {
+            [['/align'], ${scriptText('mobile_lite_chat_alignment')}, arg => applySlashSetting(arg ? 'chat_alignment ' + arg : '', true)],
+            [['/width'], ${scriptText('mobile_lite_chat_width')}, arg => applySlashSetting(arg ? 'chat_width_percent ' + arg.replace(/%$/, '') : '', true)],
+            [['/team'], ${scriptText('mobile_manage_teams')}, arg => {
+                if (!arg) {
                     openTeamsModal();
                     return;
                 }
                 if (/^workspace\\s+whitelist(?:\\s|$)/i.test(arg)) {
                     sendToBridge({ action: 'workspace_allowlist', text: arg.split(/\\s+/).slice(2).join(' ') });
-                    return;
-                }
-                if (arg.toLowerCase() === 'workspace') {
-                    openTeamsModal();
                     return;
                 }
                 const name = arg.match(/^switch\\s+(.+)$/i)?.[1];
@@ -69,17 +69,29 @@ export const liteCommands = () => `
                 openDispatchPolicy();
             }],
             [['/mcp'], ${scriptText('mobile_lite_mcp')}, runMcpCommand],
-            [['/mode'], ${scriptText('mobile_lite_set_mode')}, setModeFromCommand],
+            [['/mode'], ${scriptText('show_permission_mode')}, arg => {
+                if (arg) return false;
+                showNotice(statusMode.textContent, false);
+            }],
+            [['/semi'], ${scriptText('mobile_lite_mode_semi_auto')}, arg => {
+                if (arg) return false;
+                sendToBridge({ action: 'set_mode', mode: 'INTERMEDIATE' });
+            }],
+            [['/yolo'], ${scriptText('mobile_lite_mode_full_auto')}, arg => {
+                if (arg) return false;
+                appWebView?.postMessage(JSON.stringify({ type: '_request_full_auto_auth' }));
+            }],
             [['/safe'], ${scriptText('mobile_lite_mode_safe')}, () => sendToBridge({ action: 'set_mode', mode: 'PLAN' })],
             [['/arm'], ${scriptText('mobile_lite_set_mode')}, () => statusMode.click()],
             [['/theme'], ${scriptText('mobile_appearance_themes')}, setAppearanceTheme],
             [['/onboarding'], ${scriptText('mobile_lite_agent_setup')}, () => showOnboardingModal()],
+            [['/limits'], ${scriptText('mobile_ide_limits')}, arg => showIDELimits(arg || '')],
             [['/ide'], ${scriptText('mobile_ide_title')}, arg => openMobileIDE(arg)],
             [['/runsettings'], ${scriptText('mobile_ide_settings')}, arg => openIDERunSettings(arg)],
             [['/delete_agent'], ${scriptText('mobile_lite_delete_agent_command')}, arg => {
                 const agent = cachedAgents.find(item => item.name.toLowerCase() === arg.toLowerCase());
                 if (!agent) return false;
-                openAgentConfig(agent.name);
+                confirmAgentDeletion(agent.name);
             }],
             [['/memory'], ${scriptText('mobile_lite_memory')}, () => sendToBridge({ action: 'get_memory' })],
             [['/skills'], ${scriptText('mobile_lite_skills')}, () => sendToBridge({ action: 'get_skills' })],
@@ -353,7 +365,7 @@ export const liteCommands = () => `
                 const normalized = key.toLowerCase();
                 const presets = fields[normalized] === 'cfg-embedding-model' ? embeddingModels
                     : fields[normalized] === 'cfg-embedding-url' ? embeddingURLs : null;
-                const options = normalized === 'language' || normalized === 'languages' ? languageOptions
+                const options = normalized === 'language' ? languageOptions
                     : presets ? [...new Set([...presets, 'default', ...fieldChoices(fields[normalized]).map(([key]) => key)])]
                         .map(key => [key, key === 'default' ? ${scriptText('mobile_default')} : ''])
                     : fieldChoices(fields[normalized]);
@@ -376,51 +388,41 @@ export const liteCommands = () => `
             const [typed, arg] = parsed;
             const prefix = typed + ' ';
             switch (typed.toLowerCase()) {
-                case '/settings':
-                    return settingsSuggestions(prefix, arg, globalSettingFields, [
+                case '/settings': {
+                    const { chat_alignment, chat_width_percent, ...fields } = globalSettingFields;
+                    return settingsSuggestions(prefix, arg, fields, [
                         ['appearance', ${scriptText('mobile_appearance_title')}],
                         ['ui', ${scriptText('mobile_appearance_ui')}],
                         ['embedding_api_key', ${scriptText('embedding_api_key_online_models')}],
                         ['language', ${scriptText('mobile_lite_language')}],
-                        ['languages', ${scriptText('mobile_lite_language')}],
                     ]);
-                case '/edit':
-                case '/edit_agents':
-                case '/edit_agent':
-                case '/tools': {
+                }
+                case '/edit': {
                     const named = findNamedAgent(arg);
                     if (named) {
                         return settingsSuggestions(prefix + named.name + ' ', arg.slice(named.name.length).trimStart(), agentSettingFields);
                     }
                     return settingsSuggestions(prefix, arg, agentSettingFields, namesOf(cachedAgents, agent => agent.model));
                 }
+                case '/tools':
                 case '/select':
-                case '/select_agent':
                 case '/delete_agent':
-                case '/inner_life':
                 case '/mood':
                     return choices(prefix, arg, namesOf(cachedAgents, agent => agent.model));
-                case '/team':
-                case '/teams': {
+                case '/team': {
                     const target = splitArgument(arg);
                     if (target?.[0].toLowerCase() === 'switch') {
                         return choices(prefix + 'switch ', target[1], namesOf(cachedTeams, team => team.path));
                     }
                     return choices(prefix, arg, [
-                        ['list', ${scriptText('mobile_manage_teams')}],
                         ['switch', ${scriptText('mobile_switch_team_workspace')}],
+                        ['workspace whitelist', ${scriptText('mobile_workspace_rules')}],
                     ]);
                 }
                 case '/load':
                     return choices(prefix, arg, cachedSessions.flatMap(session => [
                         [session.path, session.name], ...(session.name ? [[session.name, session.path]] : []),
                     ]));
-                case '/mode':
-                    return choices(prefix, arg, [
-                        ['safe', ${scriptText('mobile_lite_mode_safe')}],
-                        ['semi', ${scriptText('mobile_lite_mode_semi_auto')}],
-                        ['full', ${scriptText('mobile_lite_mode_full_auto')}],
-                    ]);
                 case '/mcp':
                     return mcpSuggestions(prefix, arg);
                 case '/download_embedding':
@@ -469,7 +471,8 @@ export const liteCommands = () => `
             if (!entry) {
                 showNotice(formatMobileText(${scriptText('mobile_lite_unknown_command')}, { command }), false);
             } else if (entry[2](arg) === false) {
-                showNotice(formatMobileText(${scriptText('mobile_lite_invalid_command')}, { command }), false);
+                showNotice(command.toLowerCase() === '/mode' ? ${scriptText('usage_mode_safe_semi_full')}
+                    : formatMobileText(${scriptText('mobile_lite_invalid_command')}, { command }), false);
             }
             return true;
         }
@@ -506,8 +509,7 @@ export const liteCommands = () => `
                 return;
             }
             const [rawKey, raw] = splitArgument(setting) || [];
-            const normalizedKey = rawKey?.toLowerCase();
-            const key = normalizedKey === 'subagent_context' ? 'subagent_max_tokens' : normalizedKey;
+            const key = rawKey?.toLowerCase();
             if (!Object.hasOwn(agentSettingFields, key)) return false;
             const result = key === 'enable_streaming' && raw.trim().toLowerCase() === 'default' ?
                 null : parseSettingValue(agentSettingFields[key], raw);
@@ -536,8 +538,8 @@ export const liteCommands = () => `
             return field.value;
         }
 
-        function applySlashSetting(arg) {
-            if (arg === 'appearance' || arg === 'ui' || arg === 'fonts') {
+        function applySlashSetting(arg, standalone = false) {
+            if (arg === 'appearance' || arg === 'ui') {
                 openAppearance(arg === 'appearance' ? 'themes' : 'ui');
                 return;
             }
@@ -547,7 +549,8 @@ export const liteCommands = () => `
             }
             const [rawKey, value] = splitArgument(arg) || [arg, ''];
             const key = rawKey.toLowerCase();
-            if (key === 'language' || key === 'languages') {
+            if (!standalone && ['chat_alignment', 'chat_width_percent'].includes(key)) return false;
+            if (key === 'language') {
                 if (!value) {
                     openLanguagePicker();
                     return;
@@ -580,22 +583,5 @@ export const liteCommands = () => `
                 return;
             }
             sendToBridge({ action: 'save_global_settings', settings: { [key]: result } });
-        }
-
-        function setModeFromCommand(arg) {
-            const modes = {
-                safe: 'PLAN', plan: 'PLAN', semi: 'INTERMEDIATE', 'semi-auto': 'INTERMEDIATE',
-                intermediate: 'INTERMEDIATE', full: 'EXECUTE', 'full-auto': 'EXECUTE', execute: 'EXECUTE',
-            };
-            const mode = arg.toLowerCase();
-            if (!arg) {
-                showNotice(statusMode.textContent, false);
-            } else if (modes[mode] === 'EXECUTE') {
-                appWebView?.postMessage(JSON.stringify({ type: '_request_full_auto_auth' }));
-            } else if (Object.hasOwn(modes, mode)) {
-                sendToBridge({ action: 'set_mode', mode: modes[mode] });
-            } else {
-                return false;
-            }
         }
 `;

@@ -42,7 +42,7 @@ function encodeCSV(table) {
 
         function editIDECsvStructure(file, action) {
             file.csvUndo.push(file.draft);
-            if (file.csvUndo.length > 25) file.csvUndo.shift();
+            while (file.csvUndo.length > ideLimit('csv_undo', 25)) file.csvUndo.shift();
             file.csvRedo.length = 0;
             action();
             commitIDEGrid(file);
@@ -158,8 +158,8 @@ function encodeCSV(table) {
                     redo.disabled = !file.csvRedo.length;
                     removeRow.disabled = !rows().length;
                     removeColumn.disabled = width() < 2;
-                    addRow.disabled = rows().length >= 10000;
-                    addColumn.disabled = width() >= 500;
+                    addRow.disabled = rows().length >= ideLimit('csv_rows', 10000);
+                    addColumn.disabled = width() >= ideLimit('csv_columns', 500);
                 }
 
                 function paint() {
@@ -224,12 +224,12 @@ function encodeCSV(table) {
                 }
 
                 function pasteCells(text) {
-                    if (text.length > 1048576) { ideNotice(ideLabels.csv_large, true); return; }
+                    if (text.length > ideLimit('csv_paste_chars', 1048576)) { ideNotice(ideLabels.csv_large, true); return; }
                     const { row, col } = active();
                     const pasted = (text.includes('\t') ? parseCSV(text, '\t') : null)?.rows ||
                         text.replace(/\r\n/g, '\n').split('\n').map(line => line.split('\t'));
                     const columnCount = ideCSVColumns(pasted);
-                    if (row + pasted.length > 10000 || col + columnCount > 500) {
+                    if (row + pasted.length > ideLimit('csv_rows', 10000) || col + columnCount > ideLimit('csv_columns', 500)) {
                         ideNotice(ideLabels.csv_large, true);
                         return;
                     }
