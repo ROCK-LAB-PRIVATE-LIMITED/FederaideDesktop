@@ -22,6 +22,12 @@ test('the staged Mobile renderer compiles for Electron in all supported language
         assert.match(html, /\.welcome-hero \{[^}]*text-align: center;/);
         assert.ok(html.includes('linear-gradient(135deg, var(--brand-primary) 40%, var(--theme-secondary) 100%)'));
         assert.ok(html.includes('window.desktopHost.onMessage'));
+        assert.match(html, /id="turn-queue-current"/);
+        assert.match(html, /id="turn-queue-next"/);
+        assert.ok(html.includes(uiText('mobile_queue_now')));
+        const steps = [{ path: ['Ada'], names: ['Cal', 'Dan'], active: true, parallel: true }];
+        const [queue] = webEvents({ type: 'response', action: 'get_turn_status', ok: true, status: { queue_steps: steps } });
+        assert.deepEqual(queue.queue_steps, steps);
         assert.ok(html.includes('window.__receiveFromBridge'));
         assert.ok(html.includes('id="mobile-ide"'));
         assert.ok(html.includes('desktop:show-terminal'));

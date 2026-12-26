@@ -258,5 +258,11 @@ export const mobileSurfaces = `
             margin-right: .45em; border: 2px solid currentColor; border-right-color: transparent;
             border-radius: 50%; animation: dispatch-spin .9s linear infinite; }
         @media (prefers-reduced-motion: reduce) { #steering-now::before { animation: none; } }
-        #turn-queue-label { flex: 1; min-width: 0; color: var(--text-muted); font-size: .76rem; overflow-wrap: anywhere; }
+        #turn-queue [hidden], .background-chat-open #turn-queue { display: none; }
+        #turn-queue-details { flex: 1; min-width: 0; color: var(--text-muted); font: .76rem/1.5 var(--font-sans); }
+        #turn-queue-current, #turn-queue-next { white-space: nowrap; overflow-x: auto; overscroll-behavior-x: contain; }
+        #turn-queue-current { color: var(--text-main); font-weight: 650; }
+        #turn-queue-current::before { content: '▶'; color: var(--brand-primary); margin-right: .45em; }
+        #turn-queue-label { overflow-wrap: anywhere; }
+        #turn-queue-resume { flex: none; padding: 5px 9px; font-size: .78rem; }
 `;

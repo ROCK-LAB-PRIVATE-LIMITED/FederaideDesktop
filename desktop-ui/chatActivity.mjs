@@ -12,6 +12,8 @@ export const chatActivity = () => `
         let chatSessionID = '';
         let turnStatusTimer;
         const turnQueue = document.getElementById('turn-queue');
+        const turnQueueCurrent = document.getElementById('turn-queue-current');
+        const turnQueueNext = document.getElementById('turn-queue-next');
         const turnQueueLabel = document.getElementById('turn-queue-label');
         const steeringNow = document.getElementById('steering-now');
         const turnQueueResume = document.getElementById('turn-queue-resume');
@@ -118,12 +120,31 @@ export const chatActivity = () => `
             updateToolTimer(entry);
         }
 
+        function queueStageText(step) {
+            const path = step.path || [];
+            const group = step.names.join(' ∥ ');
+            const target = step.parallel ? '[' + group + ']' : group;
+            return step.review
+                ? [...path.slice(0, -1), '↩ ' + target].join(' › ')
+                : [...path, target].join(' › ');
+        }
+
+        function setQueueLine(row, text) {
+            if (row.textContent !== text) {
+                row.textContent = text;
+                row.scrollLeft = 0;
+            }
+            row.hidden = !text;
+        }
+
         function renderTurnQueue(msg) {
             chatSessionID = msg.session_id || chatSessionID;
             if (chatSessionID) {
                 for (const entry of pendingMediaRows) requestFullToolOutput(entry);
             }
-            const queued = msg.queued || [];
+            const steps = msg.queue_steps || [];
+            const current = !msg.paused && steps.find(step => step.active);
+            const queued = steps.length ? steps.filter(step => !step.active).map(queueStageText) : msg.queued || [];
             const pending = msg.pending_steering > 0 && !!msg.session_id && !!msg.team;
             steeringNow.hidden = !pending;
             steeringNow.disabled = false;
@@ -133,13 +154,14 @@ export const chatActivity = () => `
             } : null;
             const notes = [];
             if (pending) notes.push(msg.waiting_tool ? ${scriptText('mobile_steering_tool')} : ${scriptText('mobile_steering_agent')});
-            if (queued.length) notes.push(formatMobileText(${scriptText('mobile_lite_queued_agents')}, { agents: queued.join(', ') }));
             if (msg.paused) notes.push(${scriptText('mobile_lite_queue_paused')});
-            turnQueueLabel.textContent = notes.join(' · ');
-            turnQueue.hidden = !notes.length;
+            setQueueLine(turnQueueCurrent, current ? formatMobileText(${scriptText('mobile_queue_now')}, { agents: queueStageText(current) }) : '');
+            setQueueLine(turnQueueNext, queued.length ? formatMobileText(${scriptText('mobile_lite_queued_agents')}, { agents: queued.join(' → ') }) : '');
+            setQueueLine(turnQueueLabel, notes.join(' · '));
+            turnQueue.hidden = !current && !queued.length && !notes.length;
             turnQueueResume.hidden = !msg.paused;
             clearTimeout(turnStatusTimer);
-            if (msg.busy) turnStatusTimer = setTimeout(() => sendToBridge({ action: 'get_turn_status' }), pending ? 500 : 1800);
+            if (msg.busy) turnStatusTimer = setTimeout(() => sendToBridge({ action: 'get_turn_status' }), pending || steps.length ? 500 : 1800);
         }
 
         turnQueueResume.onclick = () => {
@@ -1370,6 +1392,7 @@ export const chatActivity = () => `
             providerTimers.replaceChildren();
             providerTimers.hidden = true;
             refreshActivityClock();
+            renderTurnQueue({});
             chatSessionID = '';
         }
 

@@ -1594,7 +1594,11 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
             <div id="compression-progress" class="memory-operation" role="status" hidden>${htmlText('mobile_compress_working')}<progress aria-label="${htmlText('mobile_compress_working')}"></progress></div>
             <div id="turn-queue" hidden>
                 <button id="steering-now" class="modal-btn btn-secondary" type="button" hidden>${htmlText('mobile_steering_now')}</button>
-                <span id="turn-queue-label" aria-live="polite"></span>
+                <div id="turn-queue-details" aria-live="polite">
+                    <div id="turn-queue-current" hidden></div>
+                    <div id="turn-queue-label" hidden></div>
+                    <div id="turn-queue-next" hidden></div>
+                </div>
                 <button id="turn-queue-resume" class="modal-btn btn-secondary" type="button" hidden>${htmlText('mobile_lite_resume_queue')}</button>
             </div>
             <div id="suggestions-popup"></div>
