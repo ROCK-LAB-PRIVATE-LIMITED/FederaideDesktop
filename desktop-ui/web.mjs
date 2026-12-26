@@ -1595,7 +1595,6 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
             <div id="turn-queue" hidden>
                 <button id="steering-now" class="modal-btn btn-secondary" type="button" hidden>${htmlText('mobile_steering_now')}</button>
                 <div id="turn-queue-details" aria-live="polite">
-                    <div id="turn-queue-current" hidden></div>
                     <div id="turn-queue-label" hidden></div>
                     <div id="turn-queue-next" hidden></div>
                 </div>
@@ -2307,6 +2306,16 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
     </div>
 
     <!-- TEAM DELETE MODAL -->
+    <dialog id="team-git-conflict" aria-labelledby="merge-heading" aria-describedby="merge-message">
+        <h3 id="merge-heading" tabindex="-1" autofocus>${htmlText('mobile_team_git_conflict')}</h3>
+        <strong id="merge-team"></strong>
+        <p id="merge-revisions"></p>
+        <p id="merge-message"></p>
+        <button id="merge-local" class="modal-btn btn-secondary">${htmlText('mobile_team_git_local')}</button>
+        <button id="merge-remote" class="modal-btn btn-secondary">${htmlText('mobile_team_git_remote')}</button>
+        <button id="merge-back" class="modal-btn btn-secondary" hidden>${htmlText('mobile_merge_back')}</button>
+        <button id="merge-confirm" class="modal-btn" hidden>${htmlText('mobile_merge_confirm')}</button>
+    </dialog>
     <div id="team-delete-modal" class="modal-overlay">
         <div class="modal-dialog" style="max-width: 440px; border: 1.5px solid var(--brand-red);">
             <h2 style="color: var(--brand-red);">${htmlText("mobile_delete_team_workspace")}</h2>
@@ -3853,9 +3862,26 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
                         showCommandOutput(msg.title, msg.content);
                         break;
 
-                    case "message_block":
-                        appendMessageBlock(msg.role, msg.header, msg.content, msg.color, msg.is_markdown, !!msg.silent);
+                    case "team_git_pending":
+                        sendToBridge({ action: 'get_turn_status' });
                         break;
+                    case "team_git_result":
+                        if (mergeTarget?.call_id === msg.decision_id) {
+                            mergeSending = false;
+                            displayMerge(null);
+                            const result = msg.error || ${scriptText('mobile_team_done')};
+                            document.getElementById('team-feedback').textContent = result;
+                            showNotice(result);
+                        }
+                        break;
+                    case "prompt_delivery":
+                        finishDelivery(msg);
+                        break;
+                    case "message_block": {
+                        const body = appendMessageBlock(msg.role, msg.header, msg.content, msg.color, msg.is_markdown, !!msg.silent);
+                        if (msg.role === 'user') showDelivery(body?.deliverySlot, msg);
+                        break;
+                    }
 
                     case "mount_ai_box":
                         mountAIBox(msg.agent_name, msg.color);
@@ -3987,6 +4013,7 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
                         chatWorkspace = msg.workspace || msg.cwd || chatWorkspace;
                         updateIDEWorkspace(msg.workspace || msg.cwd);
                         renderTurnQueue(msg);
+                        if (!msg.busy && 'team_git_conflict' in msg) displayMerge(msg.team_git_conflict);
                         if (msg.team !== lastMcpTeam) invalidateMcpOptions(msg.team);
                         updateAppearanceTeam(msg.team, msg.workspace || msg.cwd);
                         updateHeaderMoodTeam(msg.team);
@@ -4295,6 +4322,7 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
             activityText(head, user ? displayUserName() : sender, 'span').className = 'message-author';
             const body = document.createElement('div');
             body.className = 'message-body';
+            if (user) body.deliverySlot = activityText(head, '', 'span');
             if (!user) {
                 const play = activityText(head, '▶', 'button');
                 play.className = 'message-voice';
@@ -5246,6 +5274,56 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
         ${terminalView()}
         ${chatMediaView()}
         ${chatActivity()}
+
+        const mergeDialog = document.getElementById('team-git-conflict');
+        const mergeButtons = ['local', 'remote', 'back', 'confirm'].map(id => document.getElementById('merge-' + id));
+        let mergeTarget = null, mergeChoice = '', mergeSending = false;
+
+        function chooseMerge(choice) {
+            if (mergeSending) return;
+            mergeChoice = choice;
+            document.getElementById('merge-message').textContent = !choice ? ${scriptText('mobile_team_git_merge_failed')} :
+                choice === 'keep_local' ? ${scriptText('mobile_team_git_local_warning')} : ${scriptText('mobile_team_git_remote_warning')};
+            mergeButtons.forEach((button, index) => {
+                button.hidden = index < 2 ? !!choice : !choice;
+                button.disabled = false;
+            });
+            document.getElementById('merge-heading').focus();
+        }
+
+        function displayMerge(target) {
+            if (mergeSending || mergeTarget?.call_id === target?.call_id) return;
+            mergeTarget = target;
+            if (!target) { mergeDialog.close(); return; }
+            document.getElementById('merge-team').textContent = target.name + ' · ' + target.branch;
+            document.getElementById('merge-revisions').textContent = formatMobileText(${scriptText('mobile_team_git_revisions')},
+                { local: target.local.slice(0,10), remote: target.remote.slice(0,10) });
+            if (!mergeDialog.open) mergeDialog.showModal();
+            chooseMerge('');
+        }
+
+        mergeButtons[0].onclick = () => chooseMerge('keep_local');
+        mergeButtons[1].onclick = () => chooseMerge('keep_remote');
+        mergeButtons[2].onclick = () => chooseMerge('');
+        mergeButtons[3].onclick = () => {
+            if (!mergeTarget || !mergeChoice || mergeSending) return;
+            mergeSending = true;
+            mergeButtons.forEach(button => button.disabled = true);
+            document.getElementById('merge-message').textContent = ${scriptText('mobile_team_working')};
+            sendToBridge({ action:'team_operation', operation:mergeChoice, path:mergeTarget.path, call_id:mergeTarget.call_id, approved:true });
+        };
+        mergeDialog.addEventListener('cancel', e => { e.preventDefault(); chooseMerge(''); });
+        mergeDialog.addEventListener('keydown', e => {
+            e.stopPropagation();
+            if (mergeSending || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                e.preventDefault();
+                const pair = mergeButtons.filter(b => !b.hidden);
+                (document.activeElement === pair[0] ? pair[1] : pair[0]).focus();
+            }
+            if (mergeChoice && e.key.toLowerCase() === 'n') chooseMerge('');
+            if (mergeChoice && e.key.toLowerCase() === 'y') mergeButtons[3].click();
+        });
         ${innerLifeView()}
         ${ideView()}
         ${appearanceView()}

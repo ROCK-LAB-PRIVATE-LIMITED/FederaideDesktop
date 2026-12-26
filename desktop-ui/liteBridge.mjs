@@ -49,6 +49,8 @@ export function bridgeError(code) {
     case 'team_git_missing': return uiText('mobile_team_git_missing');
     case 'team_name_conflict': return uiText('team_name_conflict');
     case 'team_tag_collision': return uiText('mobile_team_tag_collision');
+    case 'team_git_unmerged': return uiText('mobile_team_git_unmerged');
+    case 'team_git_changed': return uiText('mobile_team_git_changed');
     case 'team_conflict': return uiText('mobile_team_conflict');
     case 'invalid_team': return uiText('mobile_invalid_team');
     case 'team_folder_unavailable': return uiText('mobile_team_folder_unavailable');
@@ -261,6 +263,9 @@ export function webEvents(message) {
     }
     if (['appearance_download_font', 'ide_git'].includes(action) && message.pending) return [];
     if (action?.startsWith('appearance_')) return [{ ...message, type: 'appearance_reply', error }];
+    if (action === 'team_operation' && message.decision_id) {
+      return [{ type: 'team_git_result', decision_id: message.decision_id, error }, ...statusEvents(message.status, false)];
+    }
     if (action === 'ide_git') {
       const { detail, ...safe } = message;
       return [{ ...safe, type: 'ide_response', error }];

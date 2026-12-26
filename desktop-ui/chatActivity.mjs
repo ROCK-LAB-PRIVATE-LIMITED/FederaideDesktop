@@ -12,7 +12,6 @@ export const chatActivity = () => `
         let chatSessionID = '';
         let turnStatusTimer;
         const turnQueue = document.getElementById('turn-queue');
-        const turnQueueCurrent = document.getElementById('turn-queue-current');
         const turnQueueNext = document.getElementById('turn-queue-next');
         const turnQueueLabel = document.getElementById('turn-queue-label');
         const steeringNow = document.getElementById('steering-now');
@@ -120,13 +119,63 @@ export const chatActivity = () => `
             updateToolTimer(entry);
         }
 
-        function queueStageText(step) {
-            const path = step.path || [];
-            const group = step.names.join(' ∥ ');
-            const target = step.parallel ? '[' + group + ']' : group;
-            return step.review
-                ? [...path.slice(0, -1), '↩ ' + target].join(' › ')
-                : [...path, target].join(' › ');
+        let queueTimer, queueKey, queueSession;
+        function rollQueue() {
+            const row = turnQueueNext;
+            const end = row.scrollWidth - row.clientWidth;
+            if (row.hidden || turnQueue.hidden || !(end > 0) || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+            const rewind = row.scrollLeft >= end - 0.5;
+            row.scrollLeft = rewind ? 0 : row.scrollLeft + 1;
+            queueTimer = setTimeout(rollQueue, rewind || row.scrollLeft >= end - 0.5 ? 1600 : 40);
+        }
+
+        function delayQueueRoll(delay) {
+            clearTimeout(queueTimer);
+            queueTimer = setTimeout(rollQueue, delay);
+        }
+        for (const event of ['pointerdown', 'pointermove', 'wheel']) {
+            turnQueueNext.addEventListener(event, () => delayQueueRoll(3500), { passive: true });
+        }
+        if (typeof ResizeObserver !== 'undefined') {
+            new ResizeObserver(() => delayQueueRoll(1200)).observe(turnQueueNext);
+        }
+
+        function renderQueueTimeline(msg, steps) {
+            const row = turnQueueNext;
+            const session = JSON.stringify([msg.team, msg.session_id]);
+            const key = JSON.stringify([session, steps, msg.paused, msg.agents?.map(a => [a.name, a.color])]);
+            if (key === queueKey) return;
+            queueKey = key;
+            const reset = row.hidden || queueSession !== session;
+            queueSession = session;
+            const left = reset ? 0 : row.scrollLeft;
+            const parts = [];
+            function add(text, active) {
+                const span = document.createElement('span');
+                span.textContent = text;
+                if (active && !msg.paused) {
+                    span.style.color = msg.agents?.find(a => a.name === text)?.color || getAgentColor(text);
+                    span.style.fontWeight = '700';
+                }
+                parts.push(span);
+            }
+            steps.forEach((step, index) => {
+                add(index ? ' → ' : ${scriptText('queued_agents')} + ' ');
+                if (step.path?.length) add(step.path.join(' › ') + ' › ');
+                if (step.review) add('↩ ');
+                if (step.parallel) add('[');
+                step.names.forEach((name, i) => {
+                    if (i) add(' ∥ ');
+                    add(name, step.executing?.[i]);
+                });
+                if (step.parallel) add(']');
+            });
+            const changed = row.textContent !== parts.map(part => part.textContent).join('');
+            row.replaceChildren(...parts);
+            row.hidden = !parts.length;
+            row.scrollLeft = left;
+            if (row.hidden) clearTimeout(queueTimer);
+            else if (changed || reset) delayQueueRoll(1200);
         }
 
         function setQueueLine(row, text) {
@@ -142,9 +191,8 @@ export const chatActivity = () => `
             if (chatSessionID) {
                 for (const entry of pendingMediaRows) requestFullToolOutput(entry);
             }
-            const steps = msg.queue_steps || [];
-            const current = !msg.paused && steps.find(step => step.active);
-            const queued = steps.length ? steps.filter(step => !step.active).map(queueStageText) : msg.queued || [];
+            const steps = msg.queue_timeline || [];
+            renderQueueTimeline(msg, steps);
             const pending = msg.pending_steering > 0 && !!msg.session_id && !!msg.team;
             steeringNow.hidden = !pending;
             steeringNow.disabled = false;
@@ -153,12 +201,11 @@ export const chatActivity = () => `
                 sendToBridge({ action: 'send_steering_now', session_id: msg.session_id, path: msg.team });
             } : null;
             const notes = [];
-            if (pending) notes.push(msg.waiting_tool ? ${scriptText('mobile_steering_tool')} : ${scriptText('mobile_steering_agent')});
+            if (pending) notes.push(msg.waiting_agent ?
+                formatMobileText(${scriptText('mobile_steering_scheduled')}, { agent: msg.waiting_agent }) : msg.waiting_tool ? ${scriptText('mobile_steering_tool')} : ${scriptText('mobile_steering_agent')});
             if (msg.paused) notes.push(${scriptText('mobile_lite_queue_paused')});
-            setQueueLine(turnQueueCurrent, current ? formatMobileText(${scriptText('mobile_queue_now')}, { agents: queueStageText(current) }) : '');
-            setQueueLine(turnQueueNext, queued.length ? formatMobileText(${scriptText('mobile_lite_queued_agents')}, { agents: queued.join(' → ') }) : '');
             setQueueLine(turnQueueLabel, notes.join(' · '));
-            turnQueue.hidden = !current && !queued.length && !notes.length;
+            turnQueue.hidden = !steps.length && !notes.length;
             turnQueueResume.hidden = !msg.paused;
             clearTimeout(turnStatusTimer);
             if (msg.busy) turnStatusTimer = setTimeout(() => sendToBridge({ action: 'get_turn_status' }), pending || steps.length ? 500 : 1800);
@@ -169,6 +216,34 @@ export const chatActivity = () => `
             sendToBridge({ action: 'input', text: '@resume' });
             sendToBridge({ action: 'get_turn_status' });
         };
+
+        const deliverySlots = new Map();
+        function showDelivery(slot, msg) {
+            if (!slot) return;
+            if (msg.delivery_id && !msg.registered_at) {
+                deliverySlots.set(msg.delivery_id, slot);
+                slot.className = 'delivery pending';
+                slot.title = ${scriptText('mobile_steering_agent')};
+                slot.setAttribute('aria-label', slot.title);
+            } else if (msg.registered_at) {
+                slot.className = 'delivery';
+                slot.textContent = new Date(msg.registered_at).toTimeString().slice(0, 5);
+                slot.title = slot.textContent;
+                slot.setAttribute('aria-label', slot.title);
+            }
+        }
+
+        function finishDelivery(msg) {
+            const slot = deliverySlots.get(msg.delivery_id);
+            if (!slot) return;
+            deliverySlots.delete(msg.delivery_id);
+            if (msg.registered_at) showDelivery(slot, msg);
+            else {
+                slot.className = 'delivery failed';
+                slot.title = slot.textContent = ${scriptText('mobile_steering_cancelled')};
+                slot.setAttribute('aria-label', slot.title);
+            }
+        }
 
         function activityText(parent, text, tag = 'div') {
             const element = document.createElement(tag);
@@ -1371,6 +1446,7 @@ export const chatActivity = () => `
         }
 
         function clearLiteActivity() {
+            deliverySlots.clear();
             responseTurns.clear();
             youtubeVisibility?.disconnect();
             for (const state of youtubePlayers.values()) unloadYouTubePlayer(state);

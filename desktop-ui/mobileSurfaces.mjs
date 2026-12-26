@@ -252,17 +252,24 @@ export const mobileSurfaces = `
         .chat-media-viewport img[hidden], .chat-media-viewer-status[hidden] { display: none; }
         .chat-media-viewer-status { position: absolute; text-align: center; padding: 12px; pointer-events: none; }
         #turn-queue { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
+        .delivery { color:var(--text-muted); font-size:.75rem; font-weight:400; }
+        .delivery.failed { color:var(--brand-red); }
+        @media (pointer:fine) { #steering-now::after { content:' (Ctrl+S)'; } }
+        #team-git-conflict { background:var(--bg-card); color:var(--text-main); width:min(88vw,420px);
+            padding:20px; border:1px solid var(--text-muted); border-radius:16px; overflow-wrap:anywhere; }
+        #team-git-conflict::backdrop { background:rgba(0,0,0,.7); }
+        #team-git-conflict button { width:100%; margin-top:10px; }
+        #team-git-conflict button[hidden] { display:none; }
+        #merge-confirm { background:var(--brand-red); color:var(--bg-card); }
         #steering-now[hidden], .background-chat-open #steering-now { display: none; }
         #steering-now { flex: none; padding: 5px 9px; font-size: .78rem; }
-        #steering-now::before { content: ''; display: inline-block; width: .7em; height: .7em;
+        .delivery.pending::before { content: ''; display: inline-block; width: .7em; height: .7em;
             margin-right: .45em; border: 2px solid currentColor; border-right-color: transparent;
             border-radius: 50%; animation: dispatch-spin .9s linear infinite; }
-        @media (prefers-reduced-motion: reduce) { #steering-now::before { animation: none; } }
+        @media (prefers-reduced-motion: reduce) { .delivery.pending::before { animation: none; } }
         #turn-queue [hidden], .background-chat-open #turn-queue { display: none; }
         #turn-queue-details { flex: 1; min-width: 0; color: var(--text-muted); font: .76rem/1.5 var(--font-sans); }
-        #turn-queue-current, #turn-queue-next { white-space: nowrap; overflow-x: auto; overscroll-behavior-x: contain; }
-        #turn-queue-current { color: var(--text-main); font-weight: 650; }
-        #turn-queue-current::before { content: '▶'; color: var(--brand-primary); margin-right: .45em; }
+        #turn-queue-next { color: var(--text-main); white-space: nowrap; overflow-x: auto; overscroll-behavior-x: contain; }
         #turn-queue-label { overflow-wrap: anywhere; }
         #turn-queue-resume { flex: none; padding: 5px 9px; font-size: .78rem; }
 `;
