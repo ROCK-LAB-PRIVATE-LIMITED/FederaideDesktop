@@ -1,6 +1,7 @@
 name: Release FEDERaiDE
 
 on:
+  pull_request:
   push:
     branches:
       - main
@@ -10,10 +11,92 @@ permissions:
   contents: write
 
 jobs:
+  tests:
+    name: Tests and coverage
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      metrics: ${{ steps.results.outputs.metrics }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - id: pin
+        name: Read pinned dependency
+        run: |
+          tag=$(cat scripts/mobile-source.version)
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          repository: ROCK-LAB-PRIVATE-LIMITED/FederaideMobile
+          ref: refs/tags/${{ steps.pin.outputs.tag }}
+          path: .sources/upstream
+          persist-credentials: false
+          token: ${{ secrets.FEDERAIDE_SOURCE_TOKEN || github.token }}
+      - name: Stage pinned Mobile renderer
+        env:
+          FEDERAIDE_MOBILE_SOURCE_REPO: ${{ github.workspace }}/.sources/upstream
+        run: |
+          npm ci --ignore-scripts --no-audit
+          bash scripts/prepare-desktop.sh --ui-only
+      - name: Test Desktop with V8 coverage
+        run: |
+          node --test --experimental-test-coverage --test-coverage-exclude='tests/**' \
+            --test-coverage-exclude='desktop-ui/**' --test-reporter=tap --test-reporter-destination=stdout \
+            --test-reporter=lcov --test-reporter-destination=coverage.info tests/*.test.cjs
+      - name: Summarize coverage
+        id: results
+        run: |
+          coverage() {
+            awk -F: -v field="$1" '$1 == field "F" { total += $2 } $1 == field "H" { hit += $2 }
+              END { if (!total) exit 1; printf "%.1f%%", 100 * hit / total }' coverage.info
+          }
+          lines=$(coverage L)
+          branches=$(coverage BR)
+          functions=$(coverage FN)
+          metrics="js-lines=$lines js-branches=$branches js-functions=$functions"
+          echo "metrics=$metrics" >> "$GITHUB_OUTPUT"
+          echo "### Test results" >> "$GITHUB_STEP_SUMMARY"
+          for metric in $metrics; do echo "- $metric" >> "$GITHUB_STEP_SUMMARY"; done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: test-coverage
+          path: coverage.info
+          retention-days: 14
+
+  badges:
+    name: Update README metrics
+    needs: [tests, check-version, build-and-release]
+    if: >-
+      !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' &&
+      needs.tests.result == 'success' &&
+      (needs.build-and-release.result == 'success' || needs.check-version.outputs.should_release == 'false')
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    permissions:
+      contents: write
+    concurrency: coverage-badges
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Refresh coverage images on the latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          METRICS: ${{ needs.tests.outputs.metrics }}
+        run: bash .github/publish-badges.sh
+
   # =========================================================================
   # JOB 0: Check Version Bump Against Existing Releases
   # =========================================================================
   check-version:
+    needs: tests
+    if: github.event_name != 'pull_request'
     name: Check Version Bump
     runs-on: ubuntu-latest
     outputs:
