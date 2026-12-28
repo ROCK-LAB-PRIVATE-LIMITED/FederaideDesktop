@@ -109,11 +109,11 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Check package.json version
+      - name: Check release version
         id: check
         run: |
           git fetch --tags
-          VERSION=$(node -p "require('./package.json').version")
+          VERSION=$(node scripts/release-version.cjs)
           TAG="v${VERSION}"
           if git rev-parse --verify -q "refs/tags/${TAG}" >/dev/null 2>&1; then
             echo "Tag ${TAG} already exists. No version bump."
@@ -368,6 +368,9 @@ jobs:
         if: steps.cache-bins.outputs.cache-hit != 'true'
         run: python3 fetch-bin.py
         shell: bash
+
+      - name: Apply VERSION to Electron package metadata
+        run: node scripts/release-version.cjs --sync
 
       - name: Install NPM Dependencies
         run: npm ci || npm install
