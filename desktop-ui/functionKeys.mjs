@@ -1,6 +1,7 @@
 export const functionKeys = () => `
     function cycleWorkspaceView() {
         if (ideRoot.hidden) {
+            if (ideSuspended) return resumeMobileIDE();
             const file = [...ideFiles.values()].reverse().find(tab => tab.workspace === ideWorkspace);
             if (file) {
                 toggleDrawer(false);

@@ -7,7 +7,7 @@ export const ideMarkup = () => `
 <section id="mobile-ide" hidden aria-label="${htmlText('mobile_ide_title')}">
     <header class="ide-toolbar">
         <button type="button" id="ide-back"><span aria-hidden="true">←</span><span id="ide-back-label">${htmlText('mobile_ide_back_chat')}</span></button>
-        <strong>${htmlText('mobile_ide_title')}</strong>
+        <button type="button" id="ide-title" title="${htmlText('mobile_ide_back_chat')}" aria-label="${htmlText('mobile_ide_title')} · ${htmlText('mobile_ide_back_chat')}"><strong>${htmlText('mobile_ide_title')}</strong></button>
         <div class="ide-header-actions">
             <button type="button" id="ide-files">${htmlText('mobile_ide_files')}</button>
             <button type="button" id="ide-settings" class="ide-icon" aria-label="${htmlText('mobile_ide_settings')}">⚙</button>
@@ -90,11 +90,12 @@ export const ideStyles = `
         overflow-x: auto; scrollbar-width: none; font-size: .82rem; border-bottom: 1px solid var(--border-subtle);
     }
     #mobile-ide .ide-toolbar > button, #mobile-ide select { flex-shrink: 0; }
-    #mobile-ide > header {
+    #mobile-ide > header.ide-toolbar {
         position: static; height: auto; mask-image: none; -webkit-mask-image: none; touch-action: auto;
         background: var(--bg-base); padding-block: .18rem; gap: .35rem;
         display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
     }
+    #mobile-ide #ide-title { justify-self: center; min-width: 44px; padding-inline: .35rem; }
     #mobile-ide > header strong { font-size: .94rem; text-align: center; }
     #mobile-ide > header #ide-back { justify-self: start; min-width: 0; }
     .ide-header-actions { display: flex; justify-self: end; min-width: 0; }
@@ -310,6 +311,7 @@ export const ideView = () => String.raw`
         const ideExecutions = new Map();
         const ideRequests = new Map();
         let ideWorkspace = '';
+        let ideSuspended = false;
         let ideActive = null;
         let ideRequestSequence = 0;
         let ideConfirm = null;
@@ -436,6 +438,7 @@ export const ideView = () => String.raw`
         function updateIDEWorkspace(workspace) {
             if (!workspace || workspace === ideWorkspace) return;
             closeIDEGit();
+            ideSuspended = false;
             const previous = ideWorkspace;
             ideWorkspace = workspace;
             if (previous && !ideRoot.hidden) openMobileIDE('');
@@ -447,9 +450,14 @@ export const ideView = () => String.raw`
             document.getElementById('ide-back-label').textContent = returnsToFolders ? ideLabels.back_folders : ideLabels.back_chat;
         }
 
-        function showIDEPanel(panel) {
+        function revealIDE() {
             if (ideRoot.hidden) appWebView?.postMessage(JSON.stringify({ type: '_ide_visibility', visible: true }));
             ideRoot.hidden = false;
+        }
+
+        function showIDEPanel(panel) {
+            // A pending file open can finish while chat is in front.
+            if (!ideSuspended) revealIDE();
             [ideBrowser, ideBuffers, ideRuns, ideSettingsForm].forEach(node => { node.hidden = node !== panel; });
             updateIDEBackLabel();
         }
@@ -486,6 +494,10 @@ export const ideView = () => String.raw`
             renderIDETabs();
             const selected = ideTabs.querySelector('.ide-active-tab');
             if (selected?.scrollIntoView) selected.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+            if (!ideRoot.hidden) fitIDETab(tab);
+        }
+
+        function fitIDETab(tab) {
             if (tab.mode === 'source') requestAnimationFrame(() => syncIDEEditorScroll(tab));
             if (tab.sheet && tab.mode === 'csv') requestAnimationFrame(() => tab.sheet.paint());
             if (tab.diffSheet && tab.mode === 'diff') requestAnimationFrame(() => tab.diffSheet?.sheet?.paint());
@@ -542,7 +554,19 @@ export const ideView = () => String.raw`
         }
 
         let ideOpenSequence = 0;
+        function resumeMobileIDE() {
+            if (!ideSuspended) return openMobileIDE('');
+            closeModals();
+            toggleDrawer(false);
+            chatInput.blur();
+            ideSuspended = false;
+            revealIDE();
+            if (!ideBrowser.hidden) renderIDEBrowser();
+            else if (ideActive && ideSettingsForm.hidden) fitIDETab(ideActive);
+        }
+
         function openMobileIDE(path = '', afterDirectory = null) {
+            ideSuspended = false;
             closeModals();
             toggleDrawer(false);
             chatInput.blur();
@@ -559,7 +583,7 @@ export const ideView = () => String.raw`
             const expectedWorkspace = ideWorkspace;
             ideNotice(ideLabels.loading);
             ideRequest('ide_open', { path, workspace: ideWorkspace }, msg => {
-                if (expectedWorkspace !== ideWorkspace || sequence !== ideOpenSequence || ideRoot.hidden) return;
+                if (expectedWorkspace !== ideWorkspace || sequence !== ideOpenSequence || (ideRoot.hidden && !ideSuspended)) return;
                 if (!msg.ok) { ideNotice(msg.error, true); return; }
                 ideWorkspace = msg.workspace;
                 ideNotice();
@@ -965,6 +989,9 @@ export const ideView = () => String.raw`
             document.getElementById('ide-selection').hidden = state.marked.size === 0;
         }
 
+        document.getElementById('ide-title').onclick = () => {
+            if (closeMobileIDE()) ideSuspended = true;
+        };
         document.getElementById('ide-back').onclick = handleIDEBack;
         document.getElementById('ide-files').onclick = showIDEFolder;
         document.getElementById('ide-filter').oninput = renderIDEBrowser;
@@ -1674,6 +1701,7 @@ export const ideView = () => String.raw`
         }
 
         function openIDERunSettings(language = '', focusExecutable = false) {
+            ideSuspended = false;
             const selected = (language || ideActive?.language || ideRunLanguage.value).trim().toLowerCase();
             ++ideOpenSequence;
             closeModals();
@@ -1681,10 +1709,10 @@ export const ideView = () => String.raw`
             showIDEPanel(ideSettingsForm);
             ideNotice();
             ideRequest('ide_get_settings', {}, msg => {
-                if (ideSettingsForm.hidden || ideRoot.hidden) return;
+                if (ideSettingsForm.hidden || (ideRoot.hidden && !ideSuspended)) return;
                 if (!msg.ok) { ideNotice(msg.error, true); return; }
                 setIDERunners(msg.runners, selected);
-                if (focusExecutable) ideExecutable.focus();
+                if (focusExecutable && !ideRoot.hidden) ideExecutable.focus();
             });
         }
 

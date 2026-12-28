@@ -247,17 +247,49 @@ export const liteCommands = () => `
             return choices(prefix + rawOperation + ' ', partial, (options || []).map(name => [name, '']));
         }
 
-        function choices(prefix, filter, options) {
+        // Suggestions use acknowledged values, never draft values from a settings form.
+        let slashGlobals = {};
+        function rememberSlashSettings(data) {
+            const saved = { language: data.ui_language || 'system', video_frames: data.video_frames };
+            for (const key of Object.keys(globalSettingFields)) {
+                let value = data[key];
+                if (key.endsWith('_url') && value) {
+                    try {
+                        const url = new URL(value);
+                        value = ['https:', 'http:'].includes(url.protocol) ? url.origin : undefined;
+                    } catch (_) { value = undefined; }
+                }
+                saved[key] = value;
+            }
+            slashGlobals = saved;
+        }
+
+        function currentDescription(description, value) {
+            if (value == null || value === '') return description;
+            const hint = ${scriptText('current_s')}.replace('%s', () => String(value));
+            return description ? hint + ' · ' + description : hint;
+        }
+
+        function agentSlashSettings(agent) {
+            if (!agent) return {};
+            const values = { ...agent.slash, model: agent.model };
+            if (agent.slash && values.enable_streaming == null) values.enable_streaming = 'default';
+            return values;
+        }
+
+        function choices(prefix, filter, options, current) {
             return { prefix, matches: options.filter(([value]) =>
                 value.toLowerCase().startsWith(filter.toLowerCase()))
-                .map(([value, desc]) => ({ match: value + ' ', desc: desc || '' })) };
+                .map(([value, desc]) => ({ match: value + ' ', desc: desc || '', current: value === current })) };
         }
 
         function namesOf(items, description = () => '') {
             return items.map(item => [item.name, description(item)]);
         }
 
+        const durationRange = '0.01–100×';
         function fieldLabel(id) {
+            if (id === 'duration') return durationRange;
             const input = document.getElementById(id);
             const label = input?.labels?.[0] || input?.closest('.form-group, .checkbox-group')?.querySelector('label');
             return label?.textContent.trim() || '';
@@ -287,15 +319,18 @@ export const liteCommands = () => `
             ],
         };
 
-        function fieldChoices(id) {
+        function fieldChoices(id, current) {
+            if (id === 'duration') return current ? [[current, durationRange]] : [];
             const field = document.getElementById(id);
             if (!field) return [];
             if (Object.hasOwn(booleanSettingChoices, id)) return booleanSettingChoices[id];
+            if (field.list) return Array.from(field.list.options, option => [option.value, option.text]);
             if (field.tagName === 'SELECT') {
                 return Array.from(field.options).map(option => [option.value || 'default', option.text]);
             }
             if (id === 'cfg-chat-width') return ['60', '70', '80', '90', '100'].map(value => [value, value + '%']);
-            return field.value ? [[field.value, fieldLabel(id)]] : [];
+            if (!current || id.endsWith('-url') || id === 'cfg-agent-backstory') return [];
+            return [[current, fieldLabel(id)]];
         }
 
         function splitArgument(text) {
@@ -358,23 +393,33 @@ export const liteCommands = () => `
             } else bar.removeAttribute('value');
         }
 
-        function settingsSuggestions(prefix, text, fields, extra = []) {
+        function settingsSuggestions(prefix, text, fields, values, extra = []) {
+            const current = key => {
+                if (!Object.hasOwn(values, key)) return undefined;
+                const value = values[key];
+                return typeof value === 'boolean' ? (value ? 'yes' : 'no') : value == null ? undefined : String(value);
+            };
             const parsed = splitArgument(text);
             if (parsed) {
                 const [key, value] = parsed;
                 const normalized = key.toLowerCase();
+                if (!Object.hasOwn(fields, normalized) && normalized !== 'language') return choices(prefix, text, []);
+                const saved = current(normalized);
                 const presets = fields[normalized] === 'cfg-embedding-model' ? embeddingModels
                     : fields[normalized] === 'cfg-embedding-url' ? embeddingURLs : null;
                 const options = normalized === 'language' ? languageOptions
-                    : presets ? [...new Set([...presets, 'default', ...fieldChoices(fields[normalized]).map(([key]) => key)])]
+                    : presets ? [...new Set([...presets, 'default', ...fieldChoices(fields[normalized], saved).map(([key]) => key)])]
                         .map(key => [key, key === 'default' ? ${scriptText('mobile_default')} : ''])
-                    : fieldChoices(fields[normalized]);
-                return choices(prefix + key + ' ', value, options);
+                    : fieldChoices(fields[normalized], saved);
+                return choices(prefix + key + ' ', value, options, saved);
             }
             return choices(prefix, text, [
                 ...extra,
                 ['list', ${scriptText('mobile_lite_list_settings')}],
-                ...Object.entries(fields).map(([key, id]) => [key, fieldLabel(id)]),
+                ...Object.entries(fields).map(([key, id]) => {
+                    const value = current(key);
+                    return [key, currentDescription(fieldLabel(id), id === 'duration' && value ? value + '×' : value)];
+                }),
             ]);
         }
 
@@ -383,36 +428,45 @@ export const liteCommands = () => `
             if (!text.startsWith('/')) return null;
             const parsed = splitArgument(text);
             if (!parsed) {
-                return choices('', text, slashCommands.flatMap(([names, desc]) => names.map(name => [name, desc])));
+                const mode = { PLAN: '/safe', INTERMEDIATE: '/semi', EXECUTE: '/yolo' }[currentAgentMode];
+                const values = {
+                    '/mode': mode, '/arm': mode, '/width': slashGlobals.chat_width_percent,
+                    '/align': slashGlobals.chat_alignment, '/theme': savedAppearanceTheme(appearanceTone),
+                    '/team': cachedTeams.find(team => team.is_active)?.name,
+                    '/video': slashGlobals.video_frames || ${scriptText('mobile_default')},
+                };
+                for (const key of ['/agents', '/edit', '/select', '/tools', '/mood']) values[key] = activeAgentName;
+                return choices('', text, slashCommands.flatMap(([names, desc]) =>
+                    names.map(name => [name, currentDescription(desc, values[name])])), mode);
             }
             const [typed, arg] = parsed;
             const prefix = typed + ' ';
             switch (typed.toLowerCase()) {
                 case '/settings': {
                     const { chat_alignment, chat_width_percent, ...fields } = globalSettingFields;
-                    return settingsSuggestions(prefix, arg, fields, [
+                    return settingsSuggestions(prefix, arg, fields, slashGlobals, [
                         ['appearance', ${scriptText('mobile_appearance_title')}],
                         ['ui', ${scriptText('mobile_appearance_ui')}],
                         ['embedding_api_key', ${scriptText('embedding_api_key_online_models')}],
-                        ['language', ${scriptText('mobile_lite_language')}],
+                        ['language', currentDescription(${scriptText('mobile_lite_language')}, slashGlobals.language)],
                     ]);
                 }
                 case '/edit': {
                     const named = findNamedAgent(arg);
                     if (named) {
-                        return settingsSuggestions(prefix + named.name + ' ', arg.slice(named.name.length).trimStart(), agentSettingFields);
+                        return settingsSuggestions(prefix + named.name + ' ', arg.slice(named.name.length).trimStart(), agentSettingFields, agentSlashSettings(named));
                     }
-                    return settingsSuggestions(prefix, arg, agentSettingFields, namesOf(cachedAgents, agent => agent.active_model || agent.model));
+                    return settingsSuggestions(prefix, arg, agentSettingFields, agentSlashSettings(cachedAgents.find(agent => agent.name === activeAgentName)), namesOf(cachedAgents, agent => agent.active_model || agent.model));
                 }
                 case '/tools':
                 case '/select':
                 case '/delete_agent':
                 case '/mood':
-                    return choices(prefix, arg, namesOf(cachedAgents, agent => agent.active_model || agent.model));
+                    return choices(prefix, arg, namesOf(cachedAgents, agent => agent.active_model || agent.model), activeAgentName);
                 case '/team': {
                     const target = splitArgument(arg);
                     if (target?.[0].toLowerCase() === 'switch') {
-                        return choices(prefix + 'switch ', target[1], namesOf(cachedTeams, team => team.path));
+                        return choices(prefix + 'switch ', target[1], namesOf(cachedTeams, team => team.path), cachedTeams.find(team => team.is_active)?.name);
                     }
                     return choices(prefix, arg, [
                         ['switch', ${scriptText('mobile_switch_team_workspace')}],
@@ -440,15 +494,15 @@ export const liteCommands = () => `
                         ['full', ${scriptText('mobile_lite_terminal_expand')}],
                     ]);
                 case '/align':
-                    return choices(prefix, arg, fieldChoices('cfg-chat-alignment'));
+                    return choices(prefix, arg, fieldChoices('cfg-chat-alignment'), slashGlobals.chat_alignment);
                 case '/width':
-                    return choices(prefix, arg, fieldChoices('cfg-chat-width'));
+                    return choices(prefix, arg, fieldChoices('cfg-chat-width'), String(slashGlobals.chat_width_percent));
                 case '/theme':
                     return choices(prefix, arg, [
                         ...appearanceThemeNames().map(name => [name, '']),
                         ['light', ${scriptText('mobile_lite_theme_light')}],
                         ['dark', ${scriptText('mobile_lite_theme_dark')}],
-                    ]);
+                    ], savedAppearanceTheme(appearanceTone));
                 case '/oauth':
                     return choices(prefix, arg, [['device', ${scriptText('mobile_authenticate_with_chatgpt_oauth')}]]);
                 default:
@@ -479,9 +533,16 @@ export const liteCommands = () => `
 
         const agentSettingFields = {
             enable_emotions: 'cfg-agent-emotions',
+            affect_history: 'cfg-agent-affect-history',
+            affect_position: 'cfg-agent-affect-position',
             emotional_expressiveness: 'cfg-agent-expressiveness',
             emotional_sensitivity: 'cfg-agent-sensitivity',
             mood_resilience: 'cfg-agent-resilience',
+            acute_duration: 'duration',
+            mood_duration: 'duration',
+            relational_acute_duration: 'duration',
+            relational_mood_duration: 'duration',
+            drive_duration: 'duration',
             temperature: 'cfg-agent-temp',
             max_tokens: 'cfg-agent-context',
             subagent_max_tokens: 'cfg-agent-subagent-context',
@@ -489,6 +550,7 @@ export const liteCommands = () => `
             base_url: 'cfg-agent-base-url',
             enable_streaming: 'cfg-agent-streaming',
             backstory: 'cfg-agent-backstory',
+            timeout: 'cfg-agent-timeout',
             reasoning_effort: 'cfg-agent-reasoning',
             pronouns: 'cfg-agent-pronouns',
             use_backup: 'cfg-agent-use-backup',
@@ -515,10 +577,14 @@ export const liteCommands = () => `
                 null : parseSettingValue(agentSettingFields[key], raw);
             if (result === undefined) return false;
             sendToBridge({ action: 'patch_agent_settings', fields: { name: named?.name || activeAgentName,
-                [key]: result } });
+                [key === 'timeout' ? 'timeout_seconds' : key]: result } });
         }
 
         function parseSettingValue(id, raw) {
+            if (id === 'duration') {
+                const value = Number(raw);
+                return value >= 0.01 && value <= 100 ? value : undefined;
+            }
             if (Object.hasOwn(booleanSettingChoices, id)) {
                 switch (raw.trim().toLowerCase()) {
                     case 'yes':

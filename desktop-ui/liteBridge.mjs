@@ -295,7 +295,7 @@ export function webEvents(message) {
           ...statusEvents(message.status, true),
         ] : [{ type: 'log', content: error }];
       case 'video_settings':
-        return [{ type: 'notice', content: ok ? uiText('mobile_video_frames_current', { count: message.frames }) :
+        return [...(ok ? [{ type: 'video_frame_count', frames: message.frames }] : []), { type: 'notice', content: ok ? uiText('mobile_video_frames_current', { count: message.frames }) :
           uiText(message.code === 'video_frames_invalid' ? 'mobile_video_frames_usage' : 'mobile_lite_action_failed',
             { count: message.max_frames }) }];
       case 'get_agent':

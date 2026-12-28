@@ -21,6 +21,54 @@ export const chatActivity = () => `
         const runningToolTimers = new Set();
         let activityClock = null;
 
+        // Thoughts arrive before ai_start and can be interleaved across agents.
+        const activeThinking = new Map();
+        const thinkingRows = new Set();
+        let thinkingMode = 'compact';
+        let thinkingExpanded = false;
+
+        function displayThinking(row) {
+            row.hidden = thinkingMode === 'hide';
+            row.open = thinkingMode === 'show' || (thinkingMode === 'compact' && thinkingExpanded);
+            row.ontoggle();
+        }
+
+        function setThinkingMode(mode) {
+            if (mode === thinkingMode) return;
+            thinkingMode = mode;
+            thinkingExpanded = false;
+            thinkingRows.forEach(displayThinking);
+        }
+
+        function toggleThinking() {
+            if (thinkingMode !== 'compact') return;
+            thinkingExpanded = !thinkingExpanded;
+            thinkingRows.forEach(displayThinking);
+        }
+
+        function appendThinking({agent, content}) {
+            if (!content || thinkingMode === 'hide') return;
+            const follow = isChatFollowing();
+            let text = activeThinking.get(agent);
+            if (!text) {
+                hideWelcomeHero();
+                const row = document.createElement('details');
+                row.className = 'agent-thinking';
+                const title = activityText(row, '', 'summary');
+                row.ontoggle = () => {
+                    title.textContent = agent + ' · ' + (row.open ? ${scriptText('mobile_thinking_title')} : ${scriptText('mobile_thinking_hint')});
+                };
+                text = activityText(row, '');
+                activeThinking.set(agent, text);
+                thinkingRows.add(row);
+                displayThinking(row);
+                chatContainer.appendChild(row);
+            }
+            // Plain text only. Keep reasoning out of markdown, attachments and voice.
+            text.append(content);
+            if (follow) chatContainer.scrollTop = chatContainer.scrollHeight;
+        }
+
         const responseTurns = new Map();
         let toolRun = 0;
 
@@ -1463,6 +1511,9 @@ export const chatActivity = () => `
         }
 
         function clearLiteActivity() {
+            activeThinking.clear();
+            thinkingRows.clear();
+            thinkingExpanded = false;
             deliverySlots.clear();
             responseTurns.clear();
             youtubeVisibility?.disconnect();

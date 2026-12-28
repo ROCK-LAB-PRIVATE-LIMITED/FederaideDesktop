@@ -29,6 +29,11 @@ test('the staged Mobile renderer compiles for Electron in all supported language
         assert.doesNotMatch(html, /id="turn-queue-current"/);
         assert.match(html, /id="turn-queue-next"/);
         assert.ok(html.includes(uiText('queued_agents')));
+        for (const key of ['acute_duration','mood_duration','relational_acute_duration','relational_mood_duration','drive_duration']) {
+            assert.ok(html.includes(key + ": 'duration'"), key);
+            const fields = { name: 'Ada', [key]: 2.5 };
+            assert.deepEqual(requestForWebView({ action: 'patch_agent_settings', fields }).agent, fields);
+        }
         const steps = [{ path: ['Ada'], names: ['Cal', 'Dan'], executing: [true, false], parallel: true }];
         const [queue] = webEvents({ type: 'response', action: 'get_turn_status', ok: true, status: { queue_timeline: steps } });
         assert.deepEqual(queue.queue_timeline, steps);

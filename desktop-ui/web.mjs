@@ -622,6 +622,10 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
         .starter-pick strong { display: block; font-size: .96rem; }
         .starter-example { display: block; color: var(--text-muted); margin-top: .25rem; font-size: .88rem; line-height: 1.45; }
 
+        .agent-thinking { flex: none; max-width: 100%; color: var(--text-muted); font-size: .88rem; }
+        .agent-thinking summary { cursor: pointer; padding: .4rem 0; }
+        .agent-thinking div { white-space: pre-wrap; overflow-wrap: anywhere; border-left: 2px solid currentColor; padding-left: .7rem; }
+        .agent-thinking[hidden] { display: none; }
         .message-block {
             display: flex;
             flex: 0 0 auto;
@@ -1160,6 +1164,8 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
             cursor: pointer;
             border-bottom: 1px solid rgba(125, 125, 125, 0.08);
         }
+        .suggestion-item > span { overflow-wrap: anywhere; }
+        .suggestion-item > span + span { margin-inline-start: 10px; text-align: end; }
         .suggestion-item.selected, .suggestion-item:hover {
             background: var(--bg-card);
             color: var(--brand-primary);
@@ -1821,12 +1827,13 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
                     </div>
                     <div class="form-group">
                         <label>${htmlText("mobile_reasoning_effort")}</label>
-                        <select id="cfg-agent-reasoning" class="form-control">
+                        <input id="cfg-agent-reasoning" type="text" class="form-control" list="reasoning-presets" autocapitalize="none" spellcheck="false" pattern="[^ ]+" required>
+                        <datalist id="reasoning-presets">
                             <option value="none">${htmlText("mobile_default_none")}</option>
                             <option value="low">${htmlText("mobile_low")}</option>
                             <option value="medium">${htmlText("mobile_medium")}</option>
                             <option value="high">${htmlText("mobile_high")}</option>
-                        </select>
+                        </datalist>
                     </div>
                 </div>
                 <div class="form-row">
@@ -1855,6 +1862,10 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
                     <div id="chatgpt-auth-status" role="status"></div>
                 </div>
                 <div class="form-group">
+                    <label for="cfg-agent-timeout">${htmlText('mobile_agent_timeout')}</label>
+                    <input type="number" min="1" max="2147483647" step="1" id="cfg-agent-timeout" class="form-control" required>
+                </div>
+                <div class="form-group">
                     <label for="cfg-agent-context">${htmlText('mobile_lite_context_limit')}</label>
                     <input type="number" min="1" id="cfg-agent-context" class="form-control" required>
                 </div>
@@ -1872,6 +1883,20 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
                 </div>
                 <div class="section-header">${htmlText('mobile_lite_inner_life')}</div>
 
+                <div class="form-group">
+                    <label for="cfg-agent-affect-history">${htmlText('mobile_affect_history')}</label>
+                    <select id="cfg-agent-affect-history" class="form-control">
+                        <option value="ephemeral">${htmlText('mobile_affect_ephemeral')}</option>
+                        <option value="persistent">${htmlText('mobile_affect_persistent')}</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="cfg-agent-affect-position">${htmlText('mobile_affect_position')}</label>
+                    <select id="cfg-agent-affect-position" class="form-control">
+                        <option value="prefix">${htmlText('mobile_affect_prefix')}</option>
+                        <option value="suffix">${htmlText('mobile_affect_suffix')}</option>
+                    </select>
+                </div>
                 <div class="form-group">
                     <label for="cfg-agent-expressiveness">${htmlText('mobile_lite_expressiveness')}</label>
                     <select id="cfg-agent-expressiveness" class="form-control">
@@ -1985,6 +2010,14 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
                         <label for="cfg-chat-width">${htmlText('mobile_lite_chat_width')}</label>
                         <input type="number" id="cfg-chat-width" class="form-control" min="20" max="100">
                     </div>
+                </div>
+                <div class="form-group">
+                    <label for="cfg-thinking-mode">${htmlText('mobile_thinking_mode')}</label>
+                    <select id="cfg-thinking-mode" class="form-control">
+                        <option value="compact">${htmlText('mobile_thinking_compact')}</option>
+                        <option value="hide">${htmlText('mobile_thinking_hide')}</option>
+                        <option value="show">${htmlText('mobile_thinking_show')}</option>
+                    </select>
                 </div>
                 <div class="form-group">
                     <label for="cfg-interrupt-mode">${htmlText('mobile_interrupt_mode')}</label>
@@ -3510,9 +3543,7 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
                 openMcpModal();
             };
         }
-        document.getElementById('btn-tray-directory').onclick = () => {
-            openMobileIDE('');
-        };
+        document.getElementById('btn-tray-directory').onclick = resumeMobileIDE;
 
         const btnTrayTeams = document.getElementById('btn-tray-teams');
         if (btnTrayTeams) {
@@ -4010,6 +4041,10 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
                         break;
                     }
 
+                    case "thought":
+                        appendThinking(msg);
+                        break;
+
                     case "mount_ai_box":
                         mountAIBox(msg.agent_name, msg.color);
                         break;
@@ -4019,6 +4054,7 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
                         break;
 
                     case "ai_end":
+                        activeThinking.delete(msg.agent);
                         activeAgentMessages.delete(msg.agent);
                         break;
 
@@ -4057,6 +4093,7 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
                         break;
 
                     case "tool_call":
+                        activeThinking.delete(msg.agent);
                         if (!msg.silent) soundFX.toolCall();
                         beginToolRow(msg);
                         break;
@@ -4121,6 +4158,7 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
                         updateMultiAgentWorkingState(msg.agent, !!msg.show, msg.color);
                         sendToBridge({ action: 'get_turn_status' });
                         if (!msg.show) {
+                            activeThinking.delete(msg.agent);
                             clearPendingToolRows(msg.agent);
                             if (innerLife.style.display === 'flex' && innerLifeAgent.value === msg.agent) {
                                 refreshInnerLife();
@@ -4224,6 +4262,9 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
                         receiveAppearance(msg);
                         break;
 
+                    case "video_frame_count":
+                        slashGlobals.video_frames = msg.frames;
+                        break;
                     case "global_settings_saved":
                         globalSave.disabled = false;
                         if (!msg.ok) {
@@ -4559,7 +4600,7 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
             currentSuggestions.forEach((item, idx) => {
                 const row = document.createElement('div');
                 row.className = 'suggestion-item' + (item.hint ? ' suggestion-hint' : '');
-                row.innerHTML = '<span>' + window.electronAPI.escapeHtml(item.match) + '</span><span style="color:var(--text-dim); font-size:0.75rem;">' + window.electronAPI.escapeHtml(item.desc) + '</span>';
+                row.innerHTML = '<span>' + (item.current ? '✓ ' : '') + window.electronAPI.escapeHtml(item.match) + '</span><span style="color:var(--text-dim); font-size:0.75rem;">' + window.electronAPI.escapeHtml(item.desc) + '</span>';
                 if (!item.hint) row.onclick = () => applySuggestion(item.match);
                 suggestionsPopup.appendChild(row);
             });
@@ -4578,6 +4619,13 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
 
         chatInput.addEventListener('keydown', event => {
             if (event.isComposing) return;
+            if (event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey &&
+                event.key.toLowerCase() === 'e' && thinkingMode === 'compact' && thinkingRows.size &&
+                !document.getElementById('app-main').classList.contains('background-chat-open')) {
+                event.preventDefault();
+                if (!event.repeat) toggleThinking();
+                return;
+            }
             if (event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey &&
                 event.key.toLowerCase() === 's' && !steeringNow.hidden && !document.getElementById('app-main').classList.contains('background-chat-open')) {
                 event.preventDefault();
@@ -4957,6 +5005,9 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
             document.getElementById('cfg-agent-backstory').value = agent.backstory || "";
             document.getElementById('cfg-agent-model').value = agent.model || "";
             document.getElementById('cfg-agent-reasoning').value = agent.reasoning_effort || "none";
+            const timeout = document.getElementById('cfg-agent-timeout');
+            timeout.value = agentEditorMode === 'add' ? 300 : agent.timeout_seconds || 300;
+            timeout.parentElement.style.display = agentEditorMode === 'add' ? 'none' : '';
             document.getElementById('cfg-agent-temp').value = agent.temperature ?? 1;
             document.getElementById('cfg-agent-context').value = agent.max_tokens ?? 256000;
             document.getElementById('cfg-agent-subagent-context').value = agent.subagent_max_tokens || 32000;
@@ -4964,6 +5015,8 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
             document.getElementById('cfg-agent-emotions').checked = agent.enable_emotions ?? true;
             document.getElementById('cfg-agent-sensitivity').value = agent.emotional_sensitivity || 1;
             document.getElementById('cfg-agent-resilience').value = agent.mood_resilience || 1;
+            document.getElementById('cfg-agent-affect-history').value = agentEditorMode === 'add' ? 'ephemeral' : agent.affect_history || 'ephemeral';
+            document.getElementById('cfg-agent-affect-position').value = agentEditorMode === 'add' ? 'prefix' : agent.affect_position || 'prefix';
             document.getElementById('cfg-agent-expressiveness').value = agent.emotional_expressiveness || 'balanced';
 
             const bUrl = agent.base_url || "https://openrouter.ai/api/v1";
@@ -5115,6 +5168,7 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
                 return;
             }
 
+            if (!document.getElementById('cfg-agent-reasoning').reportValidity()) return;
             if (Array.from(document.querySelectorAll('#agent-config-modal input[type="number"]')).some(input => !input.reportValidity())) return;
 
             const permissions = {};
@@ -5135,12 +5189,15 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
                 backstory: document.getElementById('cfg-agent-backstory').value.trim(),
                 model: document.getElementById('cfg-agent-model').value.trim(),
                 reasoning_effort: document.getElementById('cfg-agent-reasoning').value,
+                ...(!isNew ? {timeout_seconds: document.getElementById('cfg-agent-timeout').valueAsNumber} : {}),
                 temperature: document.getElementById('cfg-agent-temp').valueAsNumber,
                 max_tokens: document.getElementById('cfg-agent-context').valueAsNumber,
                 subagent_max_tokens: document.getElementById('cfg-agent-subagent-context').valueAsNumber,
                 enable_emotions: document.getElementById('cfg-agent-emotions').checked,
                 emotional_sensitivity: document.getElementById('cfg-agent-sensitivity').valueAsNumber,
                 mood_resilience: document.getElementById('cfg-agent-resilience').valueAsNumber,
+                affect_history: document.getElementById('cfg-agent-affect-history').value,
+                affect_position: document.getElementById('cfg-agent-affect-position').value,
                 emotional_expressiveness: document.getElementById('cfg-agent-expressiveness').value,
                 base_url: document.getElementById('cfg-agent-base-url').value.trim(),
                 api_key: document.getElementById('cfg-agent-api-key').value.trim(),
@@ -5167,6 +5224,7 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
             user_color: 'cfg-user-color',
             chat_alignment: 'cfg-chat-alignment',
             chat_width_percent: 'cfg-chat-width',
+            thinking_mode: 'cfg-thinking-mode',
             interrupt_mode: 'cfg-interrupt-mode',
             image_search_provider: 'cfg-image-search-provider',
             search_provider: 'cfg-search-provider',
@@ -5197,6 +5255,8 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
         let pendingDisplayPreferences = null;
 
         function populateGlobalSettingsModal(data) {
+            setThinkingMode(data.thinking_mode || 'compact');
+            rememberSlashSettings(data);
             applyUserProfile(data);
             chatContainer.dataset.alignment = data.chat_alignment || 'user_right';
             const width = Number(data.chat_width_percent);
