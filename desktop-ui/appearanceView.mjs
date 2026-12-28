@@ -201,7 +201,25 @@ export const appearanceView = () => String.raw`
                 showStatus(name);
             }
 
-            for (const [key, initial, max, unit] of [['blur', 12, 40, 'px'], ['transparency', 65, 100, '%']]) {
+            const layout = document.getElementById('cfg-background-layout');
+            const scale = document.getElementById('cfg-background-scale');
+            const layoutKey = 'federaide-app-background-layout';
+            layout.value = 'cover';
+            try {
+                const saved = localStorage.getItem(layoutKey);
+                if (['cover','contain','scale','tile'].includes(saved)) layout.value = saved;
+            } catch (_) {}
+            function applyLayout() {
+                const tile = layout.value === 'tile';
+                scale.disabled = !tile && layout.value !== 'scale';
+                surface.style.setProperty('--bg-fit', scale.disabled ? layout.value : scale.value + '% auto');
+                surface.style.setProperty('--bg-repeat', tile ? 'repeat' : 'no-repeat');
+            }
+            layout.onchange = () => {
+                applyLayout();
+                try { localStorage.setItem(layoutKey, layout.value); } catch (_) {}
+            };
+            for (const [key, initial, max, unit] of [['blur', 12, 40, 'px'], ['transparency', 65, 100, '%'], ['scale',100,300,'%'], ['x',50,100,'%'], ['y',50,100,'%']]) {
                 const slider = document.getElementById('cfg-background-' + key);
                 const output = document.getElementById('cfg-background-' + key + '-value');
                 const storage = 'federaide-app-background-' + key;
@@ -213,6 +231,8 @@ export const appearanceView = () => String.raw`
                 const apply = () => {
                     output.textContent = slider.value + unit;
                     if (key === 'blur') surface.style.setProperty('--app-background-blur', output.textContent);
+                    else if (key === 'scale') applyLayout();
+                    else if (key === 'x' || key === 'y') surface.style.setProperty('--bg-' + key, output.textContent);
                     else surface.style.setProperty('--app-background-opacity', String((100 - Number(slider.value)) / 100));
                 };
                 slider.value = String(value);

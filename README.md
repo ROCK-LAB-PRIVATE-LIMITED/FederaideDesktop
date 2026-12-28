@@ -55,3 +55,7 @@ Upgrading from the Python-based Desktop release keeps your existing workspace an
 ### Active skills and team secrets
 
 Use **/skills** to see the selected agent’s executable skills and passive playbooks. Use **/secrets** to add, replace, or delete entries in the current team’s keyring. The Desktop dialog can also purge the team’s list after confirmation. Use **%mnemonic%** in skill arguments. Fedlite resolves the value locally and redacts saved values from model requests.
+
+## Release version
+
+To bump the app, edit only the root `VERSION` file using `vMAJOR.MINOR.PATCH`. The release workflow and `npm run prepare:desktop` sync it into the Electron package metadata. The Mobile dependency stays pinned separately in `scripts/mobile-source.version`.

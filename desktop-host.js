@@ -560,7 +560,7 @@ async function attachDesktop(window, sandbox) {
         const scope = latestStatus;
         const config = await call({ action: 'voice_get' });
         const agent = scope?.active_agent || config?.active_agent;
-        const local = config?.ok && await preferences.forAgent(config.team, agent);
+        const local = config?.ok && await preferences.forAgent(config.voice_scope || config.team, agent);
         if (scope?.team !== latestStatus?.team || scope?.active_agent !== latestStatus?.active_agent || config?.team !== scope?.team) return config;
         voiceConfig = config?.ok ? config : undefined;
         voiceAgent = voiceConfig ? agent : undefined;

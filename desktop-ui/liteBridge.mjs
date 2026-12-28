@@ -45,6 +45,12 @@ export function bridgeError(code) {
     case 'team_operation_failed': return uiText('mobile_team_operation_failed');
     case 'team_repo_missing': return uiText('mobile_team_repo_missing');
     case 'team_restore_failed': return uiText('mobile_team_restore_failed');
+    case 'team_repo_public':
+    case 'team_repo_unverified':
+    case 'relay_repo_public':
+    case 'relay_repo_unverified':
+      return uiText(code);
+    case 'team_token_required': return uiText('mobile_team_token_scope');
     case 'team_invalid_url': return uiText('mobile_team_invalid_url');
     case 'team_git_missing': return uiText('mobile_team_git_missing');
     case 'team_name_conflict': return uiText('team_name_conflict');
@@ -53,6 +59,8 @@ export function bridgeError(code) {
     case 'team_git_changed': return uiText('mobile_team_git_changed');
     case 'team_conflict': return uiText('mobile_team_conflict');
     case 'invalid_team': return uiText('mobile_invalid_team');
+    case 'team_folder_changed':
+    case 'team_move_failed': return uiText(code);
     case 'team_folder_unavailable': return uiText('mobile_team_folder_unavailable');
     case 'team_folder_registered': return uiText('mobile_team_folder_registered');
     case 'save_team_failed': return uiText('mobile_save_team_failed');
@@ -263,7 +271,7 @@ export function webEvents(message) {
     }
     if (['appearance_download_font', 'ide_git'].includes(action) && message.pending) return [];
     if (action?.startsWith('appearance_')) return [{ ...message, type: 'appearance_reply', error }];
-    if (action === 'team_operation' && message.decision_id) {
+    if (['team_operation','get_turn_status'].includes(action) && message.decision_id) {
       return [{ type: 'team_git_result', decision_id: message.decision_id, error }, ...statusEvents(message.status, false)];
     }
     if (action === 'ide_git') {
@@ -334,6 +342,10 @@ export function webEvents(message) {
         return ok ? [{ type: 'sessions_list_data', sessions: message.sessions }] : [{ type: 'log', content: error }];
       case 'workspace_allowlist':
         return [{ type: 'notice', content: ok ? message.rules : error }];
+      case 'check_team_folder':
+        return [{type:'team_folder_review', value:message.value, mode:message.folder_mode, from:message.source_path, to:message.path, error}];
+      case 'check_team_access':
+        return [{type:'team_access', value:message.value, error, code:message.code}];
       case 'edit_team':
       case 'team_operation':
       case 'restore_team':
@@ -342,9 +354,9 @@ export function webEvents(message) {
       case 'delete_team':
         return [
           ...(ok && message.cleared ? [{ type: 'clear_chat', is_nomem: message.status.is_nomem },
-            ...statusEvents(message.status, true)] : []),
+            ...statusEvents(message.status, true)] : ok ? statusEvents(message.status, false) : []),
           { type: 'teams_data', action, value: message.value, teams: message.teams,
-            editing_team: message.editing_team, git_missing: message.code === 'team_git_missing', error },
+            editing_team: message.editing_team, activated: ok && message.cleared, access_error: ['team_token_required','team_repo_public','team_repo_unverified','relay_repo_public','relay_repo_unverified'].includes(message.code), git_missing: message.code === 'team_git_missing', error },
         ];
       case 'get_suggestions':
         return [{ type: 'suggestions', matches: message.matches || [], prefix: message.prefix, value: message.value }];
@@ -412,6 +424,7 @@ function statusEvents(status, includeInit) {
   return [
     ...(includeInit ? [{ type: 'init', ...status }] : []),
     { type: 'status_bar', ...status, cwd: status.workspace, agent: status.active_agent },
+    ...(status.tool_policy_unavailable ? [{type:'notice', content:uiText('mobile_team_tools_unavailable', {agents:status.tool_policy_unavailable})}] : []),
   ];
 }
 

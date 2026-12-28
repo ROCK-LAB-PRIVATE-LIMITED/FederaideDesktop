@@ -255,10 +255,16 @@ export const mobileSurfaces = `
         .delivery { color:var(--text-muted); font-size:.75rem; font-weight:400; }
         .delivery.failed { color:var(--brand-red); }
         @media (pointer:fine) { #steering-now::after { content:' (Ctrl+S)'; } }
-        #team-git-conflict { background:var(--bg-card); color:var(--text-main); width:min(88vw,420px);
+        #team-git-conflict { position:fixed; inset:0; margin:auto; max-height:90dvh; overflow:auto; background:var(--bg-card); color:var(--text-main); width:min(88vw,420px);
             padding:20px; border:1px solid var(--text-muted); border-radius:16px; overflow-wrap:anywhere; }
         #team-git-conflict::backdrop { background:rgba(0,0,0,.7); }
         #team-git-conflict button { width:100%; margin-top:10px; }
+        #team-git-conflict[aria-busy="true"] button { display:none; }
+        #team-git-conflict[aria-busy="true"] #merge-message::before {
+            content:""; display:inline-block; margin-right:.6em; width:.8em; height:.8em;
+            border:2px solid currentColor; border-top-color:transparent; border-radius:50%; animation:merge-spin .9s linear infinite;
+        }
+        @keyframes merge-spin { to { transform:rotate(360deg); } }
         #team-git-conflict button[hidden] { display:none; }
         #merge-confirm { background:var(--brand-red); color:var(--bg-card); }
         #steering-now[hidden], .background-chat-open #steering-now { display: none; }

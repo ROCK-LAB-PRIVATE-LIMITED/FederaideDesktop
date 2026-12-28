@@ -17,6 +17,7 @@ mobile="$temporary/mobile"
 version=$(<"$mobile/bridge/federaide-lite.version")
 [[ "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
 if [[ "${1:-}" != "--engine-only" ]]; then
+    node "$root/scripts/release-version.cjs" --sync
     renderer=${FEDERAIDE_RENDERER_BUNDLE:-"$temporary/renderer.js"}
     if [[ -z "${FEDERAIDE_RENDERER_BUNDLE:-}" ]]; then
         cd "$root"

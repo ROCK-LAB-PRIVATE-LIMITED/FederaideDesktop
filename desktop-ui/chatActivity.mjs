@@ -159,17 +159,34 @@ export const chatActivity = () => `
                 }
                 parts.push(span);
             }
-            steps.forEach((step, index) => {
-                add(index ? ' → ' : ${scriptText('queued_agents')} + ' ');
-                if (step.path?.length) add(step.path.join(' › ') + ' › ');
-                if (step.review) add('↩ ');
+            // The bridge lists descendants in depth-first order, followed by
+            // each caller's return at the original depth.
+            let cursor = 0;
+            function writeStage() {
+                const step = steps[cursor++];
+                const depth = step.path?.length || 0;
                 if (step.parallel) add('[');
                 step.names.forEach((name, i) => {
                     if (i) add(' ∥ ');
                     add(name, step.executing?.[i]);
+                    if (step.review) return;
+                    while (cursor < steps.length) {
+                        const next = steps[cursor];
+                        const nextDepth = next.path?.length || 0;
+                        const child = nextDepth === depth + 1 && next.path[depth] === name;
+                        const review = next.review && nextDepth === depth &&
+                            next.names.length === 1 && next.names[0] === name;
+                        if (!child && !review) break;
+                        add(' → ');
+                        writeStage();
+                    }
                 });
                 if (step.parallel) add(']');
-            });
+            }
+            while (cursor < steps.length) {
+                add(cursor ? ' → ' : ${scriptText('queued_agents')} + ' ');
+                writeStage();
+            }
             const changed = row.textContent !== parts.map(part => part.textContent).join('');
             row.replaceChildren(...parts);
             row.hidden = !parts.length;

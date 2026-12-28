@@ -108,7 +108,7 @@ function createVoicePanel(deps) {
         return '<button type="button" value="' + value + '"' + attrs + '>' + escape(t(label)) + '</button>';
     }
     async function render(state, status) {
-        const local = await preferences.forAgent(state.config.team, state.agent);
+        const local = await preferences.forAgent(state.config.voice_scope || state.config.team, state.agent);
         if (panel !== state) return;
         const p = state.profile = voiceProfile(state.config, state.agent, state.tab, state.provider, local);
         const field = (name, label, options) => formField({ name, label: t(label), value: p[name], ...options });
@@ -233,7 +233,7 @@ function createVoicePanel(deps) {
                 } else if (!await whisper.ready(model)) {
                     finalStatus = t('mobile_voice_whisper_missing');
                 } else if (active()) {
-                    await preferences.save(current.team, state.agent, { size: values.size, language: values.language });
+                    await preferences.save(state.config.voice_scope || current.team, state.agent, { size: values.size, language: values.language });
                     await changed();
                     finalStatus = t('mobile_voice_saved');
                 }
@@ -243,7 +243,7 @@ function createVoicePanel(deps) {
                 const result = await call({ ...identity, action: 'voice_save', operation: state.tab, settings, purge: values.purge === '1' });
                 finalStatus = result?.ok ? t('mobile_voice_saved') : errorText(result?.code);
                 if (result?.ok) {
-                    if (state.tab === 'dictation') await preferences.save(current.team, state.agent, null);
+                    if (state.tab === 'dictation') await preferences.save(state.config.voice_scope || current.team, state.agent, null);
                     const config = await changed();
                     if (active() && config?.team === state.config.team) {
                         state.config = config;

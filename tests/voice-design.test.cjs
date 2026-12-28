@@ -28,12 +28,12 @@ test('the isolated Voice panel designs, replays, accepts, and saves using privat
     const requests = [];
     let finishDraft;
     let holdDraft = false;
-    const config = { ok: true, team: 'alpha', agents: ['Rita'], active_agent: 'Rita',
+    const config = { ok: true, team: 'alpha', voice_scope:'original-folder', agents: ['Rita'], active_agent: 'Rita',
         voxfederaide_connection: { endpoint: 'https://voxfederaide.invalid', has_key: true } };
     const voice = createVoicePanel({
         window: { isDestroyed: () => false }, t: uiText, escape: String,
         formField: field => '[' + field.label + ']', blockNavigation() {}, isSameFrame: event => event.trusted,
-        preferences: { forAgent: async () => null }, context: () => ({ team: 'alpha', session_id: 'chat' }),
+        preferences: { forAgent: async scope => { assert.equal(scope, 'original-folder'); return null; } }, context: () => ({ team: 'alpha', session_id: 'chat' }),
         call: async (request, options) => {
             requests.push(request);
             if (request.action === 'voice_draft') {
