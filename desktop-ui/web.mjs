@@ -1686,6 +1686,7 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
                     <div class="form-group">
                         <label>${htmlText("agent_name")}</label>
                         <input type="text" id="onboard-name" class="form-control">
+                        <button type="button" class="modal-btn btn-secondary" id="onboard-next-preset" hidden>${htmlText("mobile_next_preset")}</button>
                     </div>
                     <div class="form-group">
                         <label>${htmlText("mobile_color")}</label>
@@ -1788,6 +1789,7 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
                     <div class="form-group">
                         <label>${htmlText("agent_name")}</label>
                         <input type="text" id="cfg-agent-name" class="form-control">
+                        <button type="button" class="modal-btn btn-secondary" id="cfg-agent-next-preset" hidden>${htmlText("mobile_next_preset")}</button>
                     </div>
                     <div class="form-group">
                         <label>${htmlText("agent_color")}</label>
@@ -3010,6 +3012,7 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
             if (!modal || modal.style.display === 'flex') return;
 
             const persona = pickOnboardingPersona(cachedAgents);
+            wirePersonaPicker('onboard', persona.name, true);
             for (const field of ['name', 'color', 'backstory', 'pronouns']) {
                 document.getElementById('onboard-' + field).value = persona[field];
             }
@@ -3105,6 +3108,7 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
 
                     const fields = {
                         name: name,
+                        onboarding_persona: document.getElementById('onboard-next-preset').value,
                         color: (document.getElementById('onboard-color')?.value || '#3ddbd9').trim(),
                         backstory: (document.getElementById('onboard-backstory')?.value || '').trim(),
                         model: model,
@@ -3386,6 +3390,7 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
             const filtered = agentsList.filter(function(a) { return a.name.toLowerCase().includes(q); });
 
             filtered.forEach(function(a) {
+                const model = a.active_model || a.model || '';
                 const isActive = (a.name.toLowerCase() === activeAgentName.toLowerCase());
                 const isDefault = (defaultAgentName && a.name.toLowerCase() === defaultAgentName.toLowerCase());
                 const item = document.createElement('div');
@@ -3394,7 +3399,7 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
                     '<span style="width:10px; height:10px; border-radius:50%; background:' + (a.color || 'var(--brand-teal)') + '; flex-shrink:0;"></span>' +
                     '<span style="font-weight:' + (isActive ? '700' : '500') + ';">' + window.electronAPI.escapeHtml(a.name) + (isDefault ? ' <span title="${htmlText('mobile_lite_default_agent')}" style="color:var(--brand-yellow); font-size:0.78rem;">★</span>' : '') + '</span>' +
                     '</div>' +
-                    '<span style="font-size:0.75rem; color:var(--text-dim);">' + (a.model ? (a.model.split('/')[1] || a.model) : '') + (isActive ? ' ✓' : '') + '</span>';
+                    '<span style="font-size:0.75rem; color:var(--text-dim);">' + window.electronAPI.escapeHtml(model.split('/').slice(1).join('/') || model) + (isActive ? ' ✓' : '') + '</span>';
 
                 let pressTimer = null;
                 let isLongPress = false;
@@ -4130,6 +4135,7 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
                             isNoMemorySession = !!msg.is_nomem;
                             updateNewChatButtonState();
                         }
+                        if (Array.isArray(msg.agents)) cachedAgents = msg.agents;
                         updateStatusBar(msg);
                         updateAutomationScope(msg.team, msg.session_id);
                         chatWorkspace = msg.workspace || msg.cwd || chatWorkspace;
@@ -4882,6 +4888,7 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
             const cached = requestedAgentName && lastAgentData?.name === requestedAgentName
                 ? lastAgentData : template || { name: requestedAgentName };
             const agent = mode === 'add' ? { ...cached, ...pickOnboardingPersona(cachedAgents) } : cached;
+            wirePersonaPicker('cfg-agent', agent.name, mode === 'add');
             populateAgentModal(agent, lastAllTools.filter(tool => !lastActiveSkills.includes(tool)), {}, lastMCPTools, []);
             document.getElementById('btn-save-agent').disabled = !!requestedAgentName;
             document.getElementById('btn-delete-agent').disabled = !!requestedAgentName;
@@ -5122,6 +5129,7 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
             const streaming = document.getElementById('cfg-agent-streaming').value;
             const fields = {
                 name: name,
+                ...(isNew ? {onboarding_persona: document.getElementById('cfg-agent-next-preset').value} : {}),
                 enable_streaming: streaming ? streaming === 'true' : null,
                 color: document.getElementById('cfg-agent-color').value.trim(),
                 backstory: document.getElementById('cfg-agent-backstory').value.trim(),

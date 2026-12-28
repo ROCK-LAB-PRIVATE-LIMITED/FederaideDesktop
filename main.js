@@ -24,7 +24,9 @@ function runLimactlAsync(args, timeout) {
 
 let mainWindow;
 
-const LIMA_HOME = path.join(os.homedir(), '.f-lima');
+// Never boot a pre-isolation VM. Its saved YAML shares native team files.
+// Keep VM configuration and SSH keys outside the guest share.
+const LIMA_HOME = path.join(os.homedir(), '.f-lima-desk');
 process.env.LIMA_HOME = LIMA_HOME;
 
 function getLimactlPath() {
@@ -54,20 +56,6 @@ function getLimactlPath() {
     }
 
     throw new Error(`limactl binary not found inside app bundle. Checked:\n` + candidates.join('\n'));
-}
-
-function toGuestPath(p) {
-    if (process.platform === 'win32') {
-        const resolved = path.resolve(p);
-        const match = resolved.match(/^([a-zA-Z]):[\\/](.*)$/);
-        if (match) {
-            const drive = match[1].toLowerCase();
-            const rest = match[2].replace(/\\/g, '/');
-            return `/${drive}/${rest}`;
-        }
-        return resolved.replace(/\\/g, '/');
-    }
-    return p;
 }
 
 function getResourceAsset(subpath) {
@@ -107,42 +95,40 @@ async function installGuestBinary(binary, destination) {
     await Promise.all([uploaded, pipeline(fs.createReadStream(binary), install.stdin)]);
 }
 
-function workspaceDirectory() {
-    return process.platform === 'darwin'
-        ? path.join(os.homedir(), 'Documents', 'FederateWorkspace')
-        : path.join(os.homedir(), 'FederateWorkspace');
+function desktopDirectory(...parts) {
+    let dir = fs.realpathSync(os.homedir());
+    for (const name of ['.fed_desk', ...parts]) {
+        dir = path.join(dir, name);
+        fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+        // Reject symlinks and Windows junctions before creating any children.
+        if (!fs.lstatSync(dir).isDirectory() || path.relative(dir, fs.realpathSync(dir))) {
+            throw new Error('Desktop storage must be a local directory without redirects: ' + dir);
+        }
+    }
+    return dir;
 }
 
 function workspaceOnHost(guestPath) {
-    if (!guestPath) return workspaceDirectory();
-    const mounts = [
-        ['/home/federate/.fedlite', path.join(os.homedir(), '.federaide', 'fedlite')],
-        ['/home/federate/FedLiteWorkspace', workspaceDirectory()],
-        ['/workspace', workspaceDirectory()],
-    ];
-    for (const [guestRoot, hostRoot] of mounts) {
-        const relative = path.posix.relative(guestRoot, guestPath);
-        if (relative === '..' || relative.startsWith('../')) continue;
-        try {
-            const realRoot = fs.realpathSync(hostRoot);
-            const directory = fs.realpathSync(path.join(hostRoot, ...relative.split('/')));
-            const local = path.relative(realRoot, directory);
-            if (local === '..' || local.startsWith('..' + path.sep) || path.isAbsolute(local)) continue;
-            if (fs.statSync(directory).isDirectory()) return directory;
-        } catch {
-            continue;
-        }
+    const root = desktopDirectory('workspaces');
+    if (!guestPath || !path.posix.isAbsolute(guestPath)) return root;
+    const relative = path.posix.relative('/workspace', guestPath);
+    if (relative === '..' || relative.startsWith('../') || /[\\:]/.test(relative)) return root;
+    try {
+        const directory = fs.realpathSync(path.join(root, relative));
+        const local = path.relative(root, directory);
+        if (local !== '..' && !local.startsWith('..' + path.sep) && !path.isAbsolute(local)
+            && fs.statSync(directory).isDirectory()) return directory;
+    } catch {
+        // The team workspace may not exist yet.
     }
-    return workspaceDirectory();
+    return root;
 }
 
 async function startSandbox(broadcastStatus) {
-    const ws = workspaceDirectory();
-    const configDir = path.join(os.homedir(), '.federaide');
-
-    fs.mkdirSync(ws, { recursive: true });
-    fs.mkdirSync(configDir, { recursive: true });
-    fs.mkdirSync(LIMA_HOME, { recursive: true });
+    desktopDirectory('workspaces');
+    desktopDirectory('data');
+    fs.mkdirSync(LIMA_HOME, { recursive: true, mode: 0o700 });
+    if (!fs.lstatSync(LIMA_HOME).isDirectory()) throw new Error('Invalid Lima home directory.');
 
     const limactl = getLimactlPath();
 
@@ -185,6 +171,8 @@ async function startSandbox(broadcastStatus) {
     if (process.platform === 'win32') fs.writeFileSync(path.join(LIMA_HOME, '.boot_success'), '1');
 
 
+    // Never silently write team data into the VM disk if the share failed.
+    await runLimactlAsync(['shell', 'federaide', 'mountpoint', '-q', '/mnt/fed_desk']);
     const hasImage = await docker('image', 'inspect', '--format', '{{.Id}}', 'federaide:debian').then(() => true, () => false);
     if (quitting) return;
     if (!hasImage) {
@@ -199,21 +187,18 @@ async function startSandbox(broadcastStatus) {
     }
 
 
-    const dataDir = path.join(configDir, 'fedlite');
-    fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 });
     const exists = await docker('container', 'ls', '-a', '--filter', 'name=^/' + container + '$', '--format', '{{.Names}}');
     if (quitting) return;
     await docker('stop', '-t', '3', 'federaide-sandbox').catch(() => {});
     if (exists === container) {
         await docker('start', container);
     } else {
-        broadcastStatus('Creating the Fedlite sandbox…');
+        broadcastStatus('Creating the FEDERaiDE sandbox…');
         await docker('run', '-d', '--name', container,
             '-p', '127.0.0.1:6080:6080', '-p', '127.0.0.1:6081:6081',
             '-e', 'DISPLAY=:1', '-e', 'QT_XCB_GL_INTEGRATION=none',
-            '-v', toGuestPath(ws) + ':/home/federate/FedLiteWorkspace',
-            '-v', toGuestPath(ws) + ':/workspace',
-            '-v', toGuestPath(dataDir) + ':/home/federate/.fedlite',
+            '--mount', 'type=bind,src=/mnt/fed_desk/workspaces,dst=/workspace',
+            '--mount', 'type=bind,src=/mnt/fed_desk/data,dst=/home/federate/.federaide/core',
             'federaide:debian', 'sleep', 'infinity');
     }
     sandboxStarted = true;
@@ -221,7 +206,7 @@ async function startSandbox(broadcastStatus) {
     broadcastStatus('Preparing the sandbox desktop…');
     await configureSandboxDesktop().catch(error => console.warn('Could not initialize the sandbox desktop:', error.message));
     if (quitting) return;
-    broadcastStatus('Starting Fedlite…');
+    broadcastStatus('Starting FEDERaiDE…');
     const guestArch = await docker('exec', container, 'uname', '-m');
     const arch = { aarch64: 'arm64', x86_64: 'amd64' }[guestArch];
     if (!arch) throw new Error('Unsupported sandbox architecture: ' + guestArch);
@@ -260,7 +245,13 @@ else {
                 { type: 'separator' },
                 { label: desktop.displayLabel, click: () => desktop.openDisplay() },
                 { label: desktop.terminalLabel, click: () => desktop.openTerminal() },
-                { label: desktop.workspaceLabel, click: () => shell.openPath(workspaceOnHost(desktop.workspaceLocation())) },
+                { label: desktop.workspaceLabel, click: () => {
+                    try {
+                        shell.openPath(workspaceOnHost(desktop.workspaceLocation()));
+                    } catch (error) {
+                        dialog.showErrorBox('Cannot open workspace', error.message);
+                    }
+                } },
             ] },
         ]));
         mainWindow.on('closed', () => { mainWindow = null; });

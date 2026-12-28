@@ -187,7 +187,7 @@ test('the shared renderer follows Fedlite function key assignments and keeps dic
         slashCommands: ['/team', '/load', '/settings', '/edit', '/agents', '/runsettings'].map(command => [[command], '', () => calls.push(command)]),
         closeMobileIDE: () => { if (!ideRoot.hidden) calls.push('chat'); ideRoot.hidden = true; },
         toggleDrawer() {},
-        ideRoot, ideRuns, ideWorkspace: workspace, ideDirectory: new Map(),
+        ideRoot, ideRuns, ideSuspended: false, ideWorkspace: workspace, ideDirectory: new Map(),
         ideFiles: new Map([['file', { kind: 'file', workspace }]]),
         ideExecutions: new Map([['run', { kind: 'run', workspace }]]),
         activateIDETab: tab => {
@@ -245,4 +245,48 @@ test('the shared renderer follows Fedlite function key assignments and keeps dic
         'workspace', '/runsettings', 'python', 'keyboard:start', 'keyboard:release',
         'keyboard:start', 'keyboard:cancel', 'workspace', 'keyboard:start', 'keyboard:release',
     ]);
+});
+
+test('Desktop exports only its dedicated directory on every host', () => {
+    const main = fs.readFileSync(path.join(__dirname, '../main.js'), 'utf8');
+    assert.ok(main.includes("const LIMA_HOME = path.join(os.homedir(), '.f-lima-desk')"));
+    assert.ok(main.includes("'mountpoint', '-q', '/mnt/fed_desk'"));
+    assert.deepEqual(main.match(/type=bind,[^']+/g), [
+        'type=bind,src=/mnt/fed_desk/workspaces,dst=/workspace',
+        'type=bind,src=/mnt/fed_desk/data,dst=/home/federate/.federaide/core'
+    ]);
+    for (const host of ['mac', 'linux', 'win']) {
+        const yaml = fs.readFileSync(path.join(__dirname, '../resources/lima/federaide-' + host + '.yaml'), 'utf8');
+        assert.deepEqual(yaml.trim().split(/^mounts:\s*$/m).slice(1), [
+            '\n  - location: "~/.fed_desk"\n    mountPoint: "/mnt/fed_desk"\n    writable: true'
+        ]);
+    }
+});
+
+test('Desktop storage ignores native teams and rejects redirected shares', t => {
+    const main = fs.readFileSync(path.join(__dirname, '../main.js'), 'utf8');
+    const source = main.slice(main.indexOf('function desktopDirectory('), main.indexOf('async function startSandbox'));
+    const home = fs.realpathSync(fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'fed-storage-')));
+    t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+    const native = path.join(home, '.federaide');
+    fs.mkdirSync(path.join(native, 'fedlite'), { recursive: true });
+    const api = vm.runInNewContext(source + '\n({desktopDirectory, workspaceOnHost})', {
+        os: { homedir: () => home }, fs, path
+    });
+    const root = path.join(home, '.fed_desk');
+    fs.symlinkSync(native, root, 'junction');
+    assert.throws(() => api.desktopDirectory('data'));
+    assert.deepEqual(fs.readdirSync(native), ['fedlite']);
+    fs.unlinkSync(root);
+    assert.equal(api.desktopDirectory('data'), path.join(root, 'data'));
+    const ws = path.join(root, 'workspaces');
+    assert.equal(api.workspaceOnHost(), ws);
+    fs.mkdirSync(path.join(ws, 'team'));
+    assert.equal(api.workspaceOnHost('/workspace/team'), path.join(ws, 'team'));
+    fs.symlinkSync(native, path.join(ws, 'escape'), 'junction');
+    assert.equal(api.workspaceOnHost('/workspace/escape'), ws);
+    assert.equal(api.workspaceOnHost('/workspace/../../.federaide'), ws);
+    fs.renameSync(ws, ws + '-old');
+    fs.symlinkSync(native, ws, 'junction');
+    assert.throws(() => api.workspaceOnHost('/workspace/fedlite'));
 });

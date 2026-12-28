@@ -42,7 +42,6 @@ portForwards:
     hostPort: 6081
 
 mounts:
-  - location: "{{.Home}}/.federaide"
-    writable: true
-  - location: "{{.Home}}/FederateWorkspace"
+  - location: "~/.fed_desk"
+    mountPoint: "/mnt/fed_desk"
     writable: true

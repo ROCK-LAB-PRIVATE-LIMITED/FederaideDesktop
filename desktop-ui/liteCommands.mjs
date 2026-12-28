@@ -402,13 +402,13 @@ export const liteCommands = () => `
                     if (named) {
                         return settingsSuggestions(prefix + named.name + ' ', arg.slice(named.name.length).trimStart(), agentSettingFields);
                     }
-                    return settingsSuggestions(prefix, arg, agentSettingFields, namesOf(cachedAgents, agent => agent.model));
+                    return settingsSuggestions(prefix, arg, agentSettingFields, namesOf(cachedAgents, agent => agent.active_model || agent.model));
                 }
                 case '/tools':
                 case '/select':
                 case '/delete_agent':
                 case '/mood':
-                    return choices(prefix, arg, namesOf(cachedAgents, agent => agent.model));
+                    return choices(prefix, arg, namesOf(cachedAgents, agent => agent.active_model || agent.model));
                 case '/team': {
                     const target = splitArgument(arg);
                     if (target?.[0].toLowerCase() === 'switch') {

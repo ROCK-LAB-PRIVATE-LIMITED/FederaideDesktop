@@ -6,7 +6,7 @@
 
 [![macOS · Windows · Linux](https://img.shields.io/badge/platforms-macOS%20%7C%20Windows%20%7C%20Linux-374151)](https://github.com/ROCK-LAB-PRIVATE-LIMITED/FederaideDesktop/releases)
 
-FEDERaiDE brings the Mobile chat and IDE to macOS, Windows, and Linux. Desktop runs Fedlite and agent tools in an isolated Lima sandbox.
+FEDERaiDE brings the Mobile chat and IDE to macOS, Windows, and Linux. Desktop runs FEDERaiDE core and agent tools in an isolated Lima sandbox.
 
 ### Starting a chat
 
@@ -35,7 +35,9 @@ For VoxFederaide speech, describe the voice, listen to the preview, and accept t
 
 Desktop uses the Mobile scheduler, background-session manager, and contractor editor. Install and authenticate coding harnesses inside the sandbox shown by the desktop window. The contractor editor searches the sandbox’s `PATH`, including `/home/federate/.local/bin`. Use an absolute sandbox path for executables outside `PATH`.
 
-Each team opens its own **workspace** folder by default. Open the active workspace from the View menu. The View menu also opens the isolated desktop display for graphical programs. The old **FederateWorkspace** folder remains available under your home folder, inside **Documents** on macOS.
+Each team opens its own **workspace** folder by default. Open the active workspace from the View menu. The View menu also opens the isolated desktop display for graphical programs. Desktop shares only `~/.fed_desk` with its Lima VM. Team data lives in `~/.fed_desk/data` and team workspaces in `~/.fed_desk/workspaces`. Agents can change files in this share. Keep unrelated files outside it.
+
+The first launch with this layout provisions a fresh VM under `~/.f-lima-desk`, outside the share. Desktop leaves the previous VM, team files and workspaces in place and does not import them. Native CLI teams remain separate.
 
 Open **Teams** and choose **Permissions** beside a peer of the active team to control which tools, memory and affect it may use for incoming requests. Confirm changes with your master password. You can also use `/dispatch_permissions`.
 
@@ -47,14 +49,14 @@ Run `/team workspace whitelist` to view the active team’s Git checkpoint rules
 
 The colored indicators beside Send show background contractors and chats. A spinning ring shows running work, and a dashed ring marks queued work or a request waiting for you.
 
-Upgrading from the Python-based Desktop release keeps your existing workspace and Python data on disk. The Fedlite keyring, agents, and chat history start separately.
+Upgrading from the Python-based Desktop release keeps your existing workspace and Python data on disk. The FEDERaiDE keyring, agents, and chat history start separately.
 
 [Build and maintenance notes](AGENTS.md)
 
 
 ### Active skills and team secrets
 
-Use **/skills** to see the selected agent’s executable skills and passive playbooks. Use **/secrets** to add, replace, or delete entries in the current team’s keyring. The Desktop dialog can also purge the team’s list after confirmation. Use **%mnemonic%** in skill arguments. Fedlite resolves the value locally and redacts saved values from model requests.
+Use **/skills** to see the selected agent’s executable skills and passive playbooks. Use **/secrets** to add, replace, or delete entries in the current team’s keyring. The Desktop dialog can also purge the team’s list after confirmation. Use **%mnemonic%** in skill arguments. FEDERaiDE resolves the value locally and redacts saved values from model requests.
 
 ## Release version
 
