@@ -37,7 +37,7 @@ jobs:
       - name: Read Mobile release tag
         id: mobile
         run: |
-          tag=$(cat scripts/mobile-source.version)
+          tag=$(node scripts/release-version.cjs mobile)
           [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4

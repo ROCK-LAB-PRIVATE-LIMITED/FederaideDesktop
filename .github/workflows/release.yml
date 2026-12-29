@@ -28,7 +28,7 @@ jobs:
       - id: pin
         name: Read pinned dependency
         run: |
-          tag=$(cat scripts/mobile-source.version)
+          tag=$(node scripts/release-version.cjs mobile)
           [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
@@ -194,10 +194,14 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
       - id: mobile
         name: Read Mobile release tag
         run: |
-          tag=$(cat scripts/mobile-source.version)
+          tag=$(node scripts/release-version.cjs mobile)
           [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
@@ -209,7 +213,7 @@ jobs:
           persist-credentials: false
       - id: engine
         run: |
-          tag=$(cat .sources/mobile/bridge/federaide-lite.version)
+          tag=$(node scripts/release-version.cjs core)
           [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
@@ -220,10 +224,6 @@ jobs:
           path: .sources/fedlite
           fetch-tags: true
           persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '24'
-          cache: npm
       - uses: actions/setup-go@v5
         with:
           go-version-file: .sources/fedlite/go.mod
