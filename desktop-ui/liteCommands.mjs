@@ -248,6 +248,11 @@ export const liteCommands = () => `
         }
 
         // Suggestions use acknowledged values, never draft values from a settings form.
+        const attachmentLabels = {
+            attachment_max_lines: ${scriptText('attachment_max_lines')},
+            attachment_max_kb: ${scriptText('attachment_max_kb')},
+            attachment_folder_max_kb: ${scriptText('attachment_folder_max_kb')},
+        };
         let slashGlobals = {};
         function rememberSlashSettings(data) {
             const saved = { language: data.ui_language || 'system', video_frames: data.video_frames };
@@ -260,6 +265,9 @@ export const liteCommands = () => `
                     } catch (_) { value = undefined; }
                 }
                 saved[key] = value;
+            }
+            for (const key of Object.keys(attachmentLabels)) {
+                if (Number.isInteger(data[key])) saved[key] = data[key];
             }
             slashGlobals = saved;
         }
@@ -289,6 +297,7 @@ export const liteCommands = () => `
 
         const durationRange = '0.01–100×';
         function fieldLabel(id) {
+            if (Object.hasOwn(attachmentLabels, id)) return attachmentLabels[id];
             if (id === 'duration') return durationRange;
             const input = document.getElementById(id);
             const label = input?.labels?.[0] || input?.closest('.form-group, .checkbox-group')?.querySelector('label');
@@ -320,6 +329,7 @@ export const liteCommands = () => `
         };
 
         function fieldChoices(id, current) {
+            if (Object.hasOwn(attachmentLabels, id)) return [[current, fieldLabel(id)]];
             if (id === 'duration') return current ? [[current, durationRange]] : [];
             const field = document.getElementById(id);
             if (!field) return [];
@@ -444,6 +454,9 @@ export const liteCommands = () => `
             switch (typed.toLowerCase()) {
                 case '/settings': {
                     const { chat_alignment, chat_width_percent, ...fields } = globalSettingFields;
+                    for (const key of Object.keys(attachmentLabels)) {
+                        if (Object.hasOwn(slashGlobals, key)) fields[key] = key;
+                    }
                     return settingsSuggestions(prefix, arg, fields, slashGlobals, [
                         ['appearance', ${scriptText('mobile_appearance_title')}],
                         ['ui', ${scriptText('mobile_appearance_ui')}],
@@ -626,6 +639,13 @@ export const liteCommands = () => `
             if (key === 'embedding_api_key') {
                 if (value) return false;
                 openEmbeddingKey();
+                return;
+            }
+            if (Object.hasOwn(attachmentLabels, key) && Object.hasOwn(slashGlobals, key)) {
+                const lines = key === 'attachment_max_lines';
+                const n = Number(value);
+                if (!value.trim() || !Number.isInteger(n) || n < (lines ? 0 : 1) || n > (lines ? 2147483647 : 2097151)) return false;
+                sendToBridge({ action: 'save_global_settings', settings: { [key]: n } });
                 return;
             }
             if (!Object.hasOwn(globalSettingFields, key)) return false;
