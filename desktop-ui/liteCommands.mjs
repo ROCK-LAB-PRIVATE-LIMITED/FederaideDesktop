@@ -433,6 +433,12 @@ export const liteCommands = () => `
             ]);
         }
 
+        function maskedCredentialCommand(value) {
+            const prefix = value.match(/^\\s*\\/(?:edit\\s+(?:backup_)?api_key|edit\\s+\\S+\\s+(?:backup_)?api_key|settings\\s+(?:embedding_api_key|mesh_relay_url)|team\\s+(?:git|relay)|voice\\s+key)\\s+/i);
+            if (!prefix || prefix[0].length === value.length) return '';
+            return prefix[0] + value.slice(prefix[0].length).replace(/[^\\r\\n]/gu, '•');
+        }
+
         function slashSuggestions(value) {
             const text = value.trimStart();
             if (!text.startsWith('/')) return null;

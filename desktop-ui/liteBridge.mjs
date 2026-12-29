@@ -396,7 +396,7 @@ export function webEvents(message) {
         : { type: 'chatgpt_oauth_status', status: 'pending', url: message.url, message: instructions }];
     }
     case 'oauth_result':
-      if (message.in_chat) return [{ type: 'log', content: message.ok
+      if (message.in_chat) return [{ type: 'oauth_chat_result', ok: message.ok, content: message.ok
         ? uiText('mobile_authenticated_with_chatgpt') : uiText('mobile_lite_oauth_failed') }];
       return [{ type: 'chatgpt_oauth_status', status: message.ok ? 'success' : 'failed',
         message: uiText(message.ok ? 'mobile_authenticated_with_chatgpt' : 'mobile_lite_oauth_failed') }];

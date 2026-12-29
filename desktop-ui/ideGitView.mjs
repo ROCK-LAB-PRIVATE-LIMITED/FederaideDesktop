@@ -403,7 +403,8 @@ export const ideGitView = () => String.raw`
 
         function renderGitRemote(state) {
             const snapshot = state.snapshot;
-            activityText(gitBody, snapshot.Remote || gitLabel('remote_unset'), 'p');
+            const displayRemote = snapshot.ManagedRemote && snapshot.Remote ? 'origin' : snapshot.Remote;
+            activityText(gitBody, displayRemote || gitLabel('remote_unset'), 'p');
             activityText(gitBody, snapshot.HasRemoteCounts
                 ? formatMobileText(gitLabel('remote_counts'), { ahead: snapshot.Ahead, behind: snapshot.Behind })
                 : gitLabel('remote_unfetched'), 'p');
@@ -420,7 +421,7 @@ export const ideGitView = () => String.raw`
             const fields = { remote: snapshot.Remote, branch: snapshot.Branch };
             gitAction(gitBody, 'fetch', () => gitRequest('fetch', fields), !fields.remote);
             gitAction(gitBody, 'pull', () => gitRequest('pull', fields), !fields.remote || !fields.branch);
-            gitAction(gitBody, 'push', () => gitConfirm('push', fields, 'confirm_push', fields), !fields.remote || !fields.branch);
+            gitAction(gitBody, 'push', () => gitConfirm('push', fields, 'confirm_push', { branch: fields.branch, remote: displayRemote }), !fields.remote || !fields.branch);
         }
 
         function installIDEGit() {

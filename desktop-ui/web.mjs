@@ -980,7 +980,7 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
             color: transparent;
         }
 
-        #chat-input {
+        #chat-input, #credential-preview {
             flex: 1;
             background: transparent;
             border: none;
@@ -998,6 +998,26 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
             margin: 0;
             display: block;
         }
+
+        #credential-preview {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        #credential-preview[hidden] { display: none; }
+        #chat-input.masked-command, #credential-preview {
+            font-family: monospace;
+            word-break: break-all;
+        }
+        #chat-input.masked-command {
+            -webkit-text-fill-color: transparent;
+            caret-color: var(--text-main);
+        }
+        .input-text-row[data-recording] #credential-preview { padding: 5px 8px; color: #fff; }
 
         .input-controls-row {
             display: grid;
@@ -1629,6 +1649,7 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
                 <div class="input-text-row">
                     <canvas id="voice-waterfall" width="288" height="96" hidden aria-hidden="true"></canvas>
                     <textarea id="chat-input" rows="1" placeholder='${htmlText("mobile_ask_what_can_you_do_agent_or_command")}' autofocus></textarea>
+                    <textarea id="credential-preview" rows="1" readonly hidden tabindex="-1" aria-hidden="true"></textarea>
                 </div>
 
                 <div class="input-controls-row">
@@ -2866,6 +2887,12 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
         let reactorAngle = 0;
         let reactorColor = "#3ddbd9";
         const workingAgentsMap = new Map();
+        const agentActivities = new Map();
+        const agentPhaseLabels = {
+            compression: ${scriptText('activity_compression')},
+            oauth_refresh: ${scriptText('activity_oauth_refresh')},
+            backstories: ${scriptText('activity_backstories')}
+        };
         let sessionToken = null;
         let currentSuggestions = [];
         let selectedSuggestionIdx = -1;
@@ -2974,7 +3001,14 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
 
             if (!isWorking && agentName === activeAgentName) refreshHeaderMood();
             else updateHeaderMood();
+            renderWorkingAgents();
+        }
+
+        function renderWorkingAgents() {
             const activeList = Array.from(workingAgentsMap.entries());
+            for (const agent of agentActivities.keys()) {
+                if (!workingAgentsMap.has(agent)) activeList.push([agent, getAgentColor(agent)]);
+            }
             if (activeList.length === 0) {
                 workingIndicator.style.display = "none";
                 workingIndicator.dataset.active = "false";
@@ -2988,6 +3022,11 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
             const primaryColor = activeList[0][1] || "var(--brand-teal)";
             startReactorAnimation(primaryColor);
 
+            if (agentActivities.size) {
+                workingText.textContent = activeList.map(([agent]) => agentActivities.has(agent)
+                    ? agent + ' · ' + agentActivities.get(agent) : agent).join(' / ');
+                return;
+            }
             workingText.textContent = activeList.length === 1
                 ? formatMobileText(${scriptText("mobile_lite_agent_is_working")}, { agent: activeList[0][0] })
                 : formatMobileText(${scriptText("mobile_lite_agents_are_working")}, { count: activeList.length });
@@ -3183,9 +3222,18 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
             }
         }
 
+        const credentialPreview = document.getElementById('credential-preview');
+        chatInput.addEventListener('scroll', () => {
+            if (!credentialPreview.hidden) credentialPreview.scrollTop = chatInput.scrollTop;
+        });
         function adjustTextareaHeight() {
+            const masked = maskedCredentialCommand(chatInput.value);
+            chatInput.classList.toggle('masked-command', !!masked);
+            credentialPreview.hidden = !masked;
+            credentialPreview.value = masked;
             chatInput.style.height = 'auto';
             chatInput.style.height = Math.min(chatInput.scrollHeight, 100) + 'px';
+            if (masked) credentialPreview.scrollTop = chatInput.scrollTop;
         }
 
         function setPromptText(text) {
@@ -3352,7 +3400,7 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
 
         const triggerAbort = function() {
             sendToBridge({ action: "abort" });
-            workingAgentsMap.clear();
+            workingAgentsMap.clear(); agentActivities.clear();
             workingIndicator.style.display = "none";
             workingIndicator.dataset.active = "false";
             stopReactorAnimation();
@@ -4086,9 +4134,22 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
                         if (msg.value !== 'header_mood') innerLifeBody.textContent = msg.error;
                         break;
 
+                    case "oauth_chat_result": {
+                        const dialog = document.getElementById('command-output-modal');
+                        if (dialog.dataset.owner === 'oauth' && dialog.style.display === 'flex') {
+                            dialog.dataset.owner = '';
+                            if (!msg.ok) {
+                                document.getElementById('command-output-content').textContent = msg.content;
+                                break;
+                            }
+                            dialog.style.display = 'none';
+                        }
+                        showNotice(msg.content);
+                        break;
+                    }
                     case "oauth_browser":
                     case "oauth_code":
-                        showCommandOutput(${scriptText('mobile_authenticate_with_chatgpt_oauth')}, msg.message);
+                        showCommandOutput(${scriptText('mobile_authenticate_with_chatgpt_oauth')}, msg.message, 'oauth');
                         if (msg.url) window.electronAPI.openExternal(msg.url);
                         break;
 
@@ -4153,6 +4214,11 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
                     case "worker_tool":
                         workerToolProgress(msg);
                         break;
+                    case "agent_activity":
+                        if (agentPhaseLabels[msg.phase]) agentActivities.set(msg.agent, agentPhaseLabels[msg.phase]);
+                        else agentActivities.delete(msg.agent);
+                        renderWorkingAgents();
+                        break;
                     case "spinner":
                         recordTurn(msg);
                         updateMultiAgentWorkingState(msg.agent, !!msg.show, msg.color);
@@ -4200,7 +4266,7 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
                         welcomeHero.style.display = 'block';
                         refreshFreshChat();
                         activeAgentMessages.clear();
-                        workingAgentsMap.clear();
+                        workingAgentsMap.clear(); agentActivities.clear();
                         workingIndicator.style.display = "none";
                         workingIndicator.dataset.active = "false";
                         stopReactorAnimation();
@@ -4391,7 +4457,8 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
             noticeTimer = setTimeout(() => { notice.hidden = true; }, 3500);
         }
 
-        function showCommandOutput(title, content) {
+        function showCommandOutput(title, content, owner = '') {
+            document.getElementById('command-output-modal').dataset.owner = owner;
             document.getElementById('command-output-title').textContent = title;
             document.getElementById('command-output-content').textContent = content || ${scriptText('mobile_lite_no_command_output')};
             document.getElementById('command-output-modal').style.display = 'flex';

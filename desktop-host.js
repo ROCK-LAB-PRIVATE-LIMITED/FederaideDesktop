@@ -421,8 +421,8 @@ async function attachDesktop(window, sandbox) {
         const { value, workspace, path, page, remote } = message;
         if (typeof remote?.url !== 'string' || typeof path !== 'string' || typeof workspace !== 'string' || !Number.isSafeInteger(page)) return;
         const form = await showForm(t('mobile_git_remote_configuration_pat_stored_in_os_keyring'), [
-            { name: 'url', label: t('mobile_remote_url'), value: remote.url },
-            { name: 'username', label: t('mobile_git_username') },
+            { name: 'url', label: t('mobile_remote_url'), type: remote.managed ? 'password' : 'text', value: remote.url },
+            { name: 'username', label: t('mobile_git_username'), type: remote.managed ? 'password' : 'text' },
             { name: 'pat', label: t('mobile_pat_short'), type: 'password', placeholder: remote.has_pat ? '••••••••' : '' },
             ...(remote.has_pat ? [{ name: 'clear_pat', label: t('mobile_git_clear_pat'), type: 'checkbox', value: '1' }] : []),
         ]);

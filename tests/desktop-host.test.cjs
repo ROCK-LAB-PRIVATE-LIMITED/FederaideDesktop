@@ -145,6 +145,19 @@ test('desktop restores chats and protects keyring and managed-secret forms from 
     app.openTerminal();
     assert.ok(replies.some(message => message.type === 'desktop:show-terminal'));
 
+    for (const managed of [true, false]) {
+        ipcMain.emit('desktop:web-message', chatSender, JSON.stringify({
+            type: '_ide_git_remote_form', workspace: '/workspace', path: '.', page: 1, value: 'config',
+            remote: { url: 'https://example.invalid/project.git', has_pat: true, managed },
+        }));
+        const remoteForm = await protocolHandler({ url: modal.mainFrame.url }).text();
+        for (const name of ['url', 'username', 'pat']) {
+            const type = managed || name === 'pat' ? 'password' : 'text';
+            assert.ok(remoteForm.includes('name="' + name + '" type="' + type + '"'), name);
+        }
+        modal.close();
+    }
+
     const requestLine = once(child.stdin, 'data');
     ipcMain.emit('desktop:web-message', chatSender, JSON.stringify({ action: 'get_status', password: 'untrusted' }));
     const outgoing = JSON.parse((await requestLine)[0]);
