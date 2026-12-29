@@ -60,4 +60,14 @@ Use **/skills** to see the selected agent’s executable skills and passive play
 
 ## Release version
 
-To bump the app, edit only the root `VERSION` file using `vMAJOR.MINOR.PATCH`. The release workflow and `npm run prepare:desktop` sync it into the Electron package metadata. The Mobile dependency stays pinned separately in `scripts/mobile-source.version`.
+Edit the root `VERSION` file to set the app release and its dependencies. Keep the leading `v` on every tag.
+
+```json
+{
+  "app": "v2.0.71",
+  "mobile": "v1.1.72",
+  "core": "v3.0.59"
+}
+```
+
+Desktop takes the UI and bridge from `mobile` and builds that bridge against `core`. Both tags must be published before building. The release workflow and `npm run prepare:desktop` sync `app` into Electron metadata.

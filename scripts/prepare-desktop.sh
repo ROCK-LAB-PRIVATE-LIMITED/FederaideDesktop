@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
-mobile_version=$(<"$root/scripts/mobile-source.version")
+mobile_version=$(node "$root/scripts/release-version.cjs" mobile)
 if [[ ! "$mobile_version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
     printf 'Invalid Mobile release tag: %s\n' "$mobile_version" >&2
     exit 1
@@ -14,7 +14,7 @@ trap 'rm -rf "$temporary"' EXIT
 mkdir -p "$temporary/mobile"
 git -C "$mobile_repo" archive "refs/tags/$mobile_version^{commit}" | tar -xf - -C "$temporary/mobile"
 mobile="$temporary/mobile"
-version=$(<"$mobile/bridge/federaide-lite.version")
+version=$(node "$root/scripts/release-version.cjs" core)
 [[ "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
 if [[ "${1:-}" != "--engine-only" ]]; then
     node "$root/scripts/release-version.cjs" --sync

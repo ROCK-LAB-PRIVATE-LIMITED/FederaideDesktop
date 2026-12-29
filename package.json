@@ -1,6 +1,6 @@
 {
   "name": "federaide-electron",
-  "version": "2.0.67",
+  "version": "2.0.71",
   "description": "FEDERaiDE Electron UI",
   "author": {
     "name": "ROCK LAB",
@@ -108,6 +108,8 @@
     }
   },
   "overrides": {
+    "minimatch@9 || 10": "11.0.30",
+    "semver@7": "7.8.6",
     "app-builder-lib": {
       "tar": "^8.1.9"
     },
