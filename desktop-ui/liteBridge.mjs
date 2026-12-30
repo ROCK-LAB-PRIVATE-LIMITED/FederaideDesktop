@@ -42,6 +42,10 @@ export function bridgeError(code) {
     case 'workspace_git_disabled': return uiText('mobile_workspace_git_disabled');
     case 'workspace_git_failed': return uiText('mobile_workspace_git_failed');
     case 'workspace_allowlist_invalid': return uiText('mobile_workspace_allowlist_invalid');
+    case 'relay_missing': return uiText('mobile_relay_missing');
+    case 'relay_identity_failed': return uiText('mobile_relay_identity_failed');
+    case 'relay_refresh_failed': return uiText('mobile_relay_refresh_failed');
+    case 'relay_publish_failed': return uiText('mobile_relay_publish_failed');
     case 'team_operation_failed': return uiText('mobile_team_operation_failed');
     case 'team_repo_missing': return uiText('mobile_team_repo_missing');
     case 'team_restore_failed': return uiText('mobile_team_restore_failed');
@@ -355,7 +359,7 @@ export function webEvents(message) {
         return [
           ...(ok && message.cleared ? [{ type: 'clear_chat', is_nomem: message.status.is_nomem },
             ...statusEvents(message.status, true)] : ok ? statusEvents(message.status, false) : []),
-          { type: 'teams_data', action, value: message.value, teams: message.teams,
+          { type: 'teams_data', action, operation: message.operation, value: message.value, teams: message.teams,
             editing_team: message.editing_team, activated: ok && message.cleared, access_error: ['team_token_required','team_repo_public','team_repo_unverified','relay_repo_public','relay_repo_unverified'].includes(message.code), git_missing: message.code === 'team_git_missing', error },
         ];
       case 'get_suggestions':
