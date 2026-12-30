@@ -350,14 +350,16 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y p7zip-full libarchive-tools icnsutils graphicsmagick
+          sudo apt-get install -y p7zip-full libarchive-tools icnsutils graphicsmagick squashfs-tools
 
       - name: Install macOS Build Dependencies
         if: runner.os == 'macOS'
         run: |
           brew install sevenzip || true
 
+      # Rebuild the Linux runtime from current Debian security updates on each release.
       - name: Cache Staged Binaries
+        if: runner.os != 'Linux'
         id: cache-bins
         uses: actions/cache@v4
         with:
@@ -390,6 +392,18 @@ jobs:
         run: ${{ matrix.build_cmd }}
         env:
           FEDERAIDE_ENGINE_DIR: ${{ runner.temp }}/desktop-engine
+
+      - name: Verify QEMU inside the Linux AppImage
+        if: runner.os == 'Linux'
+        run: |
+          image=(dist/*.AppImage)
+          chmod +x "${image[0]}"
+          offset=$("${image[0]}" --appimage-offset)
+          unsquashfs -no-progress -offset "$offset" "${image[0]}" resources/bin/linux-x64
+          root="$PWD/squashfs-root/resources/bin/linux-x64"
+          test -x "$root/bin/limactl"
+          docker run --rm --network none -v "$root:/bundle:ro" \
+            -v "$PWD/scripts/linux-qemu/verify.sh:/verify.sh:ro" busybox:musl sh /verify.sh /bundle
 
       - name: Upload to GitHub Release
         uses: softprops/action-gh-release@v2
