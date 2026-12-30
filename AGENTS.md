@@ -10,6 +10,8 @@
 
 ## Build and verify
 
+For Linux x64 packaging, run `python3 fetch-bin.py linux-x64` with Docker Buildx available. This stages Lima and the private QEMU runtime under `resources/bin/linux-x64`. The release job checks the packaged runtime in a minimal container without host QEMU. On a Linux machine with KVM, also test a fresh VM and a returning VM.
+
 **npm run prepare:desktop** stages the UI from the sibling FederaideMobile repository and builds Linux engine binaries from the sibling federaide-lite repository. Set **FEDERAIDE_MOBILE_SOURCE_REPO** and **FEDLITE_SOURCE_REPO** to use other checkout paths. Both release tags must exist in their respective checkouts.
 
 **npm test** checks the generated browser scripts and bridge transport. The release workflow builds both Linux engine architectures and whisper.cpp inside Debian, verifies the amd64 handshake and a local transcription, and packages the assets for Desktop. For private source repos, configure **FEDERAIDE_SOURCE_TOKEN** with read access to Mobile and Fedlite.

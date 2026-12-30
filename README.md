@@ -8,6 +8,8 @@
 
 FEDERaiDE brings the Mobile chat and IDE to macOS, Windows, and Linux. Desktop runs FEDERaiDE core and agent tools in an isolated Lima sandbox.
 
+The Linux x86-64 AppImage includes QEMU, its libraries and UEFI firmware. You do not need to install QEMU separately. The sandbox still requires hardware virtualization and access to `/dev/kvm` on Linux.
+
 ### Starting a chat
 
 Choose **Deep Research** or **Make a game** to put an editable prompt in the composer. Start a new chat to see another pair of suggestions. Each category has ten ideas. Game prompts default to a touch-friendly HTML, CSS and JavaScript game in one offline file. You can change the engine before sending.

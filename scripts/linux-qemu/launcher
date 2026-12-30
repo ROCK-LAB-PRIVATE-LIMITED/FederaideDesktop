@@ -1,0 +1,12 @@
+#!/bin/sh
+set -eu
+root=${0%/*}/..
+runtime=$root/libexec/qemu
+tool=${0##*/}
+# Restrict loader and module paths to QEMU, never Electron or Lima.
+unset LD_LIBRARY_PATH LD_PRELOAD
+export QEMU_MODULE_DIR="$runtime/modules"
+if [ "$tool" = qemu-system-x86_64 ]; then
+    set -- -L "$root/share/qemu" "$@"
+fi
+exec "$runtime/loader" --inhibit-cache --library-path "$runtime/lib" "$runtime/$tool" "$@"

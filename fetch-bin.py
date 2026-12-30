@@ -266,6 +266,16 @@ def fetch_target(target_name):
 
     print(f"[OK] Staged Lima for {target_name}")
 
+    if target_name == "linux-x64":
+        print("[INFO] Building the self-contained Linux QEMU runtime...")
+        runtime = os.path.join(TMP_DIR, "linux-qemu")
+        subprocess.run([
+            "docker", "buildx", "build", "--platform", "linux/amd64",
+            "--output", f"type=local,dest={runtime}",
+            os.path.join(ROOT_DIR, "scripts", "linux-qemu"),
+        ], check=True)
+        shutil.copytree(runtime, dest_dir, dirs_exist_ok=True)
+
     if cfg["has_qemu"]:
         qemu_target_dir = os.path.join(dest_dir, "bin")
         os.makedirs(qemu_target_dir, exist_ok=True)
