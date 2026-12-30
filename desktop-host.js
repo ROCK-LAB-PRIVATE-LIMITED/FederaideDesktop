@@ -772,8 +772,8 @@ async function attachDesktop(window, sandbox) {
         connect(process) {
             startupTimer = setTimeout(async () => {
                 if (window.isDestroyed() || booted) return;
-                await dialog.showMessageBox(window, { type: 'error', message: t('mobile_lite_startup_timeout') });
-                if (!window.isDestroyed()) window.close();
+                await dialog.showMessageBox(window, { type: 'error', message: t('mobile_lite_startup_timeout'),
+                    detail: 'Use View to restart the VM or check for updates.' });
             }, 30000);
             transport = connectBridge(process, message => {
                 void handleBridge(message).catch(() => errorNotice());
@@ -783,8 +783,8 @@ async function attachDesktop(window, sandbox) {
                 clearTimeout(startupTimer);
                 password = undefined;
                 if (!window.isDestroyed() && !process.stdin.writableEnded) {
-                    void dialog.showMessageBox(window, { type: 'error', message: t('mobile_lite_action_failed'), detail: bootStatus })
-                        .then(() => { if (!window.isDestroyed()) window.close(); });
+                    void dialog.showMessageBox(window, { type: 'error', message: t('mobile_lite_action_failed'),
+                        detail: bootStatus + '\n\nConnection lost. Use View to restart the VM.' });
                 }
             });
         },

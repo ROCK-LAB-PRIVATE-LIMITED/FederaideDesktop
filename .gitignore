@@ -77,5 +77,4 @@ pytest_cache/
 */.git
 
 redist/
-assets/
 .DS_store

@@ -1,6 +1,8 @@
 import { htmlText, scriptTextMap } from './uiText.mjs';
 
 const icons = {
+    programming: '<path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/>',
+    guide: '<path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/>',
     research: '<circle cx="10" cy="10" r="7"/><path d="m15 15 6 6M7 12v-2m3 2V7m3 5V9"/>',
     game: '<path d="M8 6h8c3 0 4 2 5 8l.5 3a2.4 2.4 0 0 1-4.2 2L15 16H9l-2.3 3a2.4 2.4 0 0 1-4.2-2l.5-3c1-6 2-8 5-8Z"/><path d="M6 11h4m-2-2v4m7-1h.1m2-2h.1"/>',
 };
@@ -24,6 +26,8 @@ export const freshChatMarkup = () => `
         <p id="starter-subtitle"></p>
         ${card('research', 'mobile_deep_research')}
         ${card('game', 'mobile_starter_make_game')}
+        ${card('programming', 'mobile_starter_programming')}
+        ${card('guide', 'mobile_starter_guide')}
     </div>`;
 
 export const freshChatScript = () => `
@@ -58,13 +62,12 @@ export const freshChatScript = () => `
             };
             return () => { idea.textContent = copy[draw()]; };
         }
-        const research = bind('research'), game = bind('game');
+        const starters = ['research', 'game', 'programming', 'guide'].map(bind);
         return () => {
             const key = greeting();
             document.getElementById('starter-title').textContent = copy[key];
             document.getElementById('starter-subtitle').textContent = copy[key.replace('title_', 'subtitle_')];
-            research();
-            game();
+            starters.forEach(refresh => refresh());
         };
     })();
     refreshFreshChat();

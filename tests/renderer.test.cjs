@@ -15,8 +15,10 @@ test('the staged Mobile renderer compiles for Electron in all supported language
         setUILanguage(language);
         for (const id of ids) assert.ok(uiText(id).length, id);
         const html = createClientHTML('1.4.6');
-        assert.equal(html.match(/class="starter-card"/g).length, 2);
+        assert.equal(html.match(/class="starter-card"/g).length, 4);
         assert.ok(html.includes(uiText('mobile_starter_make_game')));
+        assert.ok(html.includes(uiText('mobile_starter_programming')));
+        assert.ok(html.includes(uiText('mobile_starter_guide')));
         assert.ok(html.includes(uiText('mobile_deep_research')));
         assert.ok(html.includes('id="team-git-conflict"'));
         for (const side of ['local', 'remote']) assert.ok(html.includes(uiText('mobile_team_git_' + side)));
@@ -294,4 +296,76 @@ test('Desktop storage ignores native teams and rejects redirected shares', t => 
     fs.renameSync(ws, ws + '-old');
     fs.symlinkSync(native, ws, 'junction');
     assert.throws(() => api.workspaceOnHost('/workspace/fedlite'));
+});
+
+test('typing from chat moves focus to the composer without consuming the keystroke', () => {
+    let keydown, focused, dialog = false;
+    const composer = {
+        addEventListener() {}, focus() { focused = true; }, getClientRects: () => [1],
+    };
+    const button = { setAttribute() {}, closest: selector => selector.includes('button') };
+    const context = {
+        desktopDisplayLabel: 'Display',
+        ideRoot: { hidden: true }, terminalPanel: { hidden: true },
+        heldDictationKey: '', modalOpen: () => false,
+        window: { desktopHost: { onMessage() {} } },
+        document: {
+            getElementById: id => id === 'chat-input' ? composer : button,
+            querySelector: () => null,
+            querySelectorAll: () => [{ getClientRects: () => dialog ? [1] : [] }],
+            addEventListener(type, handler) { if (type === 'keydown') keydown = handler; },
+        },
+    };
+    vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../desktop-controls.js'), 'utf8'), context);
+    function key(value, options = {}) {
+        focused = false;
+        keydown({ key: value, target: button, getModifierState: () => false, preventDefault: assert.fail, ...options });
+        return focused;
+    }
+    for (const value of ['a', '/', '@', 'A', 'ক', 'Dead']) assert.ok(key(value));
+    assert.ok(key('v', { metaKey: true }));
+    for (const value of [' ', 'Tab', 'Enter', 'Escape', 'ArrowUp']) assert.ok(!key(value));
+    for (const options of [{ ctrlKey: true }, { isComposing: true }, { defaultPrevented: true },
+        { target: composer }, { target: { closest: () => true } }, { target: { isContentEditable: true } }]) {
+        assert.ok(!key('a', options));
+    }
+    for (const view of [context.ideRoot, context.terminalPanel]) {
+        view.hidden = false;
+        assert.ok(!key('a'));
+        view.hidden = true;
+    }
+    dialog = true;
+    assert.ok(!key('a'));
+    dialog = false;
+    composer.getClientRects = () => [];
+    assert.ok(!key('a'));
+});
+
+test('wide desktop docks by default and narrow windows keep the overlay drawer', () => {
+    let resize, docked, overlay;
+    const wide = { matches: true, addEventListener(_, fn) { resize = fn; } };
+    const controls = {};
+    const context = {
+        desktopDisplayLabel: 'Display', toggleDrawer(open) { overlay = open; }, sendToBridge() {},
+        window: { matchMedia: () => wide, desktopHost: { onMessage() {} } },
+        document: {
+            getElementById: id => controls[id] ??= { setAttribute() {}, addEventListener() {} },
+            querySelector: () => null, addEventListener() {}, createElement: () => ({}),
+            head: { appendChild() {} },
+            documentElement: { classList: { toggle(_, value) { docked = value; } } },
+        },
+    };
+    vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../desktop-controls.js'), 'utf8'), context);
+    assert.ok(docked && !overlay);
+    controls['btn-close-drawer'].onclick();
+    assert.ok(!docked);
+    controls['btn-open-drawer'].onclick();
+    assert.ok(docked);
+    wide.matches = false;
+    resize();
+    controls['btn-open-drawer'].onclick();
+    assert.ok(overlay && !docked);
+    wide.matches = true;
+    resize();
+    assert.ok(docked && !overlay);
 });

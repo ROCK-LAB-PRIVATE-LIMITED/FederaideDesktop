@@ -1,6 +1,6 @@
 {
   "name": "federaide-electron",
-  "version": "2.0.78",
+  "version": "2.0.79",
   "description": "FEDERaiDE Electron UI",
   "author": {
     "name": "ROCK LAB",
@@ -40,6 +40,7 @@
       "main.js",
       "preload.js",
       "desktop-host.js",
+      "desktop-maintenance.js",
       "desktop-transport.js",
       "desktop-whisper.js",
       "desktop-voice.js",
@@ -111,7 +112,7 @@
     "minimatch@9 || 10": "11.0.30",
     "semver@7": "7.8.6",
     "app-builder-lib": {
-      "tar": "^8.1.9"
+      "tar": "^8.2.1"
     },
     "@electron/rebuild": {
       "node-gyp": "^13.2.0"

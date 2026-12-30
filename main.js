@@ -6,12 +6,14 @@ const fs = require('node:fs');
 const os = require('node:os');
 const { attachDesktop, scheme } = require('./desktop-host');
 const { guestOutput } = require('./desktop-whisper');
+const { maintenanceMenu, recreateVM } = require('./desktop-maintenance');
 const { autoUpdater } = require('electron-updater');
 
 const container = 'federaide-lite-sandbox';
 let bridgeProcess;
 let quitting = false;
 let sandboxStarted = false;
+let vmStarted = false;
 function runLimactlAsync(args, timeout) {
     const limactl = getLimactlPath();
     return new Promise((resolve, reject) => {
@@ -158,7 +160,9 @@ async function startSandbox(broadcastStatus) {
     }
 
     // An existing software-emulated VM can take longer to boot.
-    broadcastStatus('Booting sandbox hypervisor (software emulation mode)...');
+    broadcastStatus('Booting sandbox virtual machine…');
+    if (quitting) return;
+    vmStarted = true;
     try {
         await runLimactlAsync(['start', 'federaide', '--tty=false', '--timeout=30m']);
     } catch (error) {
@@ -225,6 +229,46 @@ if (!app.requestSingleInstanceLock()) app.quit();
 else {
     protocol.registerSchemesAsPrivileged([{ scheme, privileges: { standard: true, secure: true } }]);
     app.on('second-instance', () => mainWindow?.focus());
+    let shutdownComplete = false;
+    let maintenance;
+    async function shutdown(action) {
+        if (quitting) return;
+        quitting = true;
+        if (action !== 'stop') autoUpdater.autoInstallOnAppQuit = false;
+        try {
+            bridgeProcess?.stdin.end();
+            if (sandboxStarted) {
+                await runLimactlAsync(['shell', 'federaide', 'docker', 'stop', '-t', '5', container], 15000).catch(() => {});
+            }
+            if (vmStarted) {
+                await runLimactlAsync(['stop', 'federaide'], 45000).catch(error => {
+                    if (action !== 'recreate') throw error;
+                });
+            }
+            if (action === 'recreate') await recreateVM(LIMA_HOME, runLimactlAsync);
+            if (action === 'restart' || action === 'recreate') {
+                const executable = process.platform === 'linux' ? process.env.APPIMAGE :
+                    process.platform === 'win32' ? process.env.PORTABLE_EXECUTABLE_FILE : undefined;
+                if (app.isPackaged && executable && path.isAbsolute(executable)) app.relaunch({ execPath: executable });
+                else app.relaunch();
+            }
+        } catch (error) {
+            dialog.showErrorBox('Desktop maintenance failed', error.message);
+            action = 'stop';
+        } finally {
+            bridgeProcess?.kill();
+            shutdownComplete = true;
+            if (action === 'install') {
+                const failed = error => {
+                    dialog.showErrorBox('Update installation failed', error.message);
+                    app.quit();
+                };
+                autoUpdater.once('error', failed);
+                try { await autoUpdater.quitAndInstall(false, true); }
+                catch (error) { failed(error); }
+            } else app.quit();
+        }
+    }
     app.whenReady().then(async () => {
         Menu.setApplicationMenu(null);
         mainWindow = new BrowserWindow({
@@ -237,10 +281,11 @@ else {
         const desktop = await attachDesktop(mainWindow, {
             guest: (args, stdio) => guestProcess(args, stdio), container,
         });
+        maintenance = maintenanceMenu({ app, autoUpdater, dialog, shell, Menu, window: mainWindow, perform: shutdown });
         Menu.setApplicationMenu(Menu.buildFromTemplate([
             ...(process.platform === 'darwin' ? [{ role: 'appMenu' }] : []),
             { role: 'editMenu' },
-            { role: 'viewMenu', submenu: [
+            { label: 'View', submenu: [
                 { role: 'zoomIn' }, { role: 'zoomOut' }, { role: 'resetZoom' }, { role: 'togglefullscreen' },
                 { type: 'separator' },
                 { label: desktop.displayLabel, click: () => desktop.openDisplay() },
@@ -252,35 +297,30 @@ else {
                         dialog.showErrorBox('Cannot open workspace', error.message);
                     }
                 } },
+                { type: 'separator' },
+                ...maintenance.entries,
             ] },
         ]));
         mainWindow.on('closed', () => { mainWindow = null; });
         await mainWindow.loadURL(desktop.startupURL);
+        void maintenance.check(false);
         bridgeProcess = await startSandbox(desktop.status);
         if (bridgeProcess) desktop.connect(bridgeProcess);
-        if (app.isPackaged) {
-            autoUpdater.autoInstallOnAppQuit = true;
-            autoUpdater.checkForUpdatesAndNotify().catch(() => {});
-        }
+        if (!quitting) maintenance.started();
     }).catch(async error => {
         if (quitting || !mainWindow || mainWindow.isDestroyed()) return;
-        await dialog.showMessageBox(mainWindow, { type: 'error', message: 'FEDERaiDE could not start', detail: error.message });
-        app.quit();
+        if (maintenance) maintenance.started();
+        await dialog.showMessageBox(mainWindow, {
+            type: 'error', message: 'FEDERaiDE could not start',
+            detail: error.message + (maintenance ? '\n\nUse View to restart or recreate the VM, or check for updates.' : ''),
+        });
+        if (!maintenance) app.quit();
+        else if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('desktop:startup', 'Startup failed. Open View for recovery options.');
     });
     app.on('window-all-closed', () => app.quit());
-    let stopping = false;
     app.on('before-quit', event => {
-        quitting = true;
-        if (!sandboxStarted || stopping) return;
+        if (shutdownComplete || (!quitting && !vmStarted && !sandboxStarted)) return;
         event.preventDefault();
-        stopping = true;
-        bridgeProcess?.stdin.end();
-        runLimactlAsync(['shell', 'federaide', 'docker', 'stop', '-t', '5', container], 10000)
-            .catch(() => {})
-            .then(() => runLimactlAsync(['stop', 'federaide'], 15000).catch(() => {}))
-            .finally(() => {
-                bridgeProcess?.kill();
-                app.quit();
-            });
+        void shutdown('stop');
     });
 }

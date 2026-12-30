@@ -12,7 +12,7 @@ The Linux x86-64 AppImage includes QEMU, its libraries and UEFI firmware. You do
 
 ### Starting a chat
 
-Choose **Deep Research** or **Make a game** to put an editable prompt in the composer. Start a new chat to see another pair of suggestions. Each category has ten ideas. Game prompts default to a touch-friendly HTML, CSS and JavaScript game in one offline file. You can change the engine before sending.
+Choose **Deep Research**, **Make a game**, **Teach me programming**, or **Teach me FEDERaiDE** to put an editable prompt in the composer. Start a new chat to see new suggestions. Each category has ten ideas. Game prompts default to a touch-friendly HTML, CSS and JavaScript game in one offline file. You can change the engine before sending.
 
 ### Steering, Office files and image search
 
@@ -38,6 +38,12 @@ For VoxFederaide speech, describe the voice, listen to the preview, and accept t
 Desktop uses the Mobile scheduler, background-session manager, and contractor editor. Install and authenticate coding harnesses inside the sandbox shown by the desktop window. The contractor editor searches the sandbox’s `PATH`, including `/home/federate/.local/bin`. Use an absolute sandbox path for executables outside `PATH`.
 
 Each team opens its own **workspace** folder by default. Open the active workspace from the View menu. The View menu also opens the isolated desktop display for graphical programs. Desktop shares only `~/.fed_desk` with its Lima VM. Team data lives in `~/.fed_desk/data` and team workspaces in `~/.fed_desk/workspaces`. Agents can change files in this share. Keep unrelated files outside it.
+
+At window widths of 1,000 pixels or more the sidebar opens beside chat. Use the menu button to collapse or reopen it. Narrow windows use the overlay drawer.
+
+Under **View**, choose **Restart VM** or **Stop VM and Quit** to stop running jobs. **Delete and Recreate VM** permanently removes software and files stored only in the VM after confirmation. Desktop restarts and provisions a new VM with the same host share. Save your work first.
+
+**View → Check for Updates** checks for a new Desktop release. The menu shows download progress and offers installation with a restart when ready. Use **View → Open Releases** for manual updates.
 
 The first launch with this layout provisions a fresh VM under `~/.f-lima-desk`, outside the share. Desktop leaves the previous VM, team files and workspaces in place and does not import them. Native CLI teams remain separate.
 
