@@ -1676,7 +1676,7 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
                         <div class="composer-picker">
                             <div class="model-selector-pill" id="btn-header-agent-pill" title="${htmlText("mobile_select_agent")}">
                                 <span class="agent-dot" id="header-agent-dot"></span>
-                                <span id="header-agent-name">${htmlText("mobile_rita")}</span>
+                                <span id="header-agent-name">…</span>
                                 <span style="font-size: 0.65rem; color: var(--text-dim);">▾</span>
                             </div>
 
@@ -2300,7 +2300,7 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
                 </div>
                 <div style="display: flex; align-items: center; gap: 6px; margin-top: 6px;">
                     <span style="font-size: 0.72rem; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.05em; font-weight: 600;">${htmlText("mobile_active_team")}</span>
-                    <span id="active-team-header-pill" class="badge-pill" style="border: 1px solid var(--brand-teal); color: var(--brand-teal); font-size: 0.72rem; text-transform: uppercase;">${htmlText("mobile_default")}</span>
+                    <span id="active-team-header-pill" class="badge-pill" style="border: 1px solid var(--brand-teal); color: var(--brand-teal); font-size: 0.72rem; text-transform: uppercase;">…</span>
                 </div>
             </div>
 
@@ -2900,7 +2900,7 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
         let cachedUserName = localStorage.getItem("federaide-username") || '';
         let cachedUserColor = localStorage.getItem("federaide-usercolor") || "#dda0dd";
         let cachedAgents = [];
-        let activeAgentName = "Rita";
+        let activeAgentName = "";
         let defaultAgentName = null;
         let cachedSessions = [];
         let showAllSessions = false;
@@ -3056,7 +3056,19 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
         document.addEventListener('pointerdown', pressFeedback, true);
         document.addEventListener('click', event => { if (!event.detail) pressFeedback(event); }, true);
 
+        let teamSwitchTimer;
         function sendToBridge(payload) {
+            if (payload.action === 'switch_team') {
+                if (teamSwitchTimer) return;
+                teamSwitchTimer = setTimeout(() => {
+                    showNotice(${scriptText('mobile_team_waiting')});
+                    teamSwitchTimer = setTimeout(() => {
+                        teamSwitchTimer = null;
+                        showNotice(${scriptText('mobile_team_no_reply')});
+                        sendToBridge({ action: 'get_teams' });
+                    }, 18000);
+                }, 2000);
+            }
             window.electronAPI.sendToBridge(payload);
         }
 
@@ -3285,26 +3297,28 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
             }
         }, { passive: false });
 
-        function renderTeamDropdown(filter) {
+        // A refresh can arrive between pointerdown and click. Keep live rows
+        // attached unless the actual roster or active team changed.
+        function updateTeamRoster(teams) {
+            if (!Array.isArray(teams)) return;
+            const unchanged = teams.length === cachedTeams.length && teams.every((team, i) =>
+                team.path === cachedTeams[i].path && team.name === cachedTeams[i].name &&
+                team.is_active === cachedTeams[i].is_active);
+            const list = document.getElementById('dropdown-teams-list');
+            if (unchanged && list.childElementCount) return;
+            cachedTeams = teams;
+            renderTeamDropdown();
+            renderRegisteredTeams();
+        }
+
+        function renderTeamDropdown() {
             const listEl = document.getElementById('dropdown-teams-list');
-            if (!listEl) return;
-            listEl.innerHTML = '';
-            const q = (filter || '').toLowerCase().trim();
-            const teamsList = (cachedTeams && cachedTeams.length > 0)
-                ? cachedTeams
-                : [{ name: ${scriptText("mobile_lite_default_team")}, path: chatWorkspace, is_active: true }];
-
-            const filtered = teamsList.filter(function(t) {
-                return (t.name || '').toLowerCase().includes(q) || (t.path || '').toLowerCase().includes(q);
-            });
-
-            if (filtered.length === 0) {
-                listEl.innerHTML = '<div style="color:var(--text-dim); font-size:0.8rem; padding:8px; text-align:center;"></div>';
-                listEl.firstElementChild.textContent = formatMobileText(${scriptText('mobile_lite_no_matching_teams')}, { filter: filter || '' });
+            listEl.replaceChildren();
+            if (!cachedTeams.length) {
+                listEl.textContent = ${scriptText('mobile_no_teams_registered')};
                 return;
             }
-
-            filtered.forEach(function(t) {
+            cachedTeams.forEach(function(t) {
                 const isActive = !!t.is_active;
                 const item = document.createElement('div');
                 item.className = 'dropdown-agent-item ' + (isActive ? 'active' : '');
@@ -3353,7 +3367,6 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
                     teamDd.classList.toggle('open');
                     if (teamDd.classList.contains('open')) {
                         sendToBridge({ action: "get_teams" });
-                        renderTeamDropdown("");
                     }
                 }
             };
@@ -3603,18 +3616,12 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
 
         function openTeamsModal(targetPath = null) {
             resetTeamSecrets();
+            if (!cachedTeams.length) sendToBridge({ action: "get_teams" });
             sendToBridge({ action: "edit_team", path: targetPath || "", value: String(++teamEditSequence) });
             document.getElementById('teams-modal').style.display = 'flex';
         }
 
         function renderTeamsUI(data) {
-            cachedTeams = data.teams || [];
-            renderTeamDropdown("");
-
-            const listEl = document.getElementById('teams-list-container');
-            if (!listEl) return;
-            listEl.innerHTML = '';
-
             const edit = data.editing_team || {};
             editingTeamPath = edit.path || null;
             document.getElementById('team-path-hint').hidden = !editingTeamPath;
@@ -3632,10 +3639,6 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
             teamCredentialPresence = edit.configured || {};
             resetTeamSecrets(teamCredentialPresence);
 
-            const activeTeam = cachedTeams.find(t => t.is_active) || cachedTeams[0] || { name: ${scriptText('mobile_lite_default_team')} };
-            const activeTeamLabel = document.getElementById('active-team-header-pill');
-            if (activeTeamLabel) activeTeamLabel.innerText = activeTeam.name;
-
             const titleEl = document.getElementById('team-form-title');
             if (titleEl) titleEl.innerText = edit.path ? (formatMobileText(${scriptText("mobile_editing_team_workspace_team")}, { team: edit.name })) : ${scriptText('mobile_create_new_team_workspace')};
 
@@ -3643,8 +3646,16 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
             document.getElementById('team-folder-input').value = edit.path || '';
             const saveLabel = document.getElementById('btn-save-team-label');
             if (saveLabel) saveLabel.innerText = edit.path ? ${scriptText("mobile_update_team")} : ${scriptText("mobile_save_team")};
+        }
 
-            const teams = data.teams || [];
+        function renderRegisteredTeams() {
+            const listEl = document.getElementById('teams-list-container');
+            listEl.replaceChildren();
+            const activeTeam = cachedTeams.find(t => t.is_active) || cachedTeams[0] || { name: ${scriptText('mobile_lite_default_team')} };
+            const activeTeamLabel = document.getElementById('active-team-header-pill');
+            if (activeTeamLabel) activeTeamLabel.innerText = activeTeam.name;
+
+            const teams = cachedTeams;
             if (teams.length === 0) {
                 listEl.innerHTML = '<div style="color:var(--text-dim); font-size:0.82rem; padding:12px; text-align:center; background:var(--bg-card); border-radius:8px;">${htmlText("mobile_no_teams_registered")}</div>';
                 return;
@@ -3671,8 +3682,6 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
                     btnSw.style.cssText = 'padding: 4px 10px; font-size: 0.75rem; border-radius: 6px; border-color: var(--brand-teal); color: var(--brand-teal); font-weight: 600;';
                     btnSw.innerText = ${scriptText("mobile_switch")};
                     btnSw.onclick = () => {
-                        btnSw.classList.add('btn-action-busy');
-                        btnSw.innerText = '...';
                         sendToBridge({ action: "switch_team", path: t.path, name: t.name });
                         closeModals();
                     };
@@ -3913,6 +3922,10 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
         // --- IPC INCOMING DISPATCHER ---
         window.electronAPI.onBridgeMessage((msg) => {
             try {
+                if (msg.team_switch_complete) {
+                    clearTimeout(teamSwitchTimer);
+                    teamSwitchTimer = null;
+                }
                 switch (msg.type) {
                     case "init":
                         if (msg.session_token) sessionToken = msg.session_token;
@@ -4387,17 +4400,17 @@ export const createClientHTML = (nativeApplicationVersion, webViewToken = '', en
                                 showTeamAccessError(msg.error, false);
                                 break;
                             }
+                            if (msg.action === 'get_teams') showNotice(msg.error);
                             if (msg.git_missing) document.getElementById('team-install-git').hidden = false;
                             document.getElementById('team-feedback').textContent = msg.error;
                             break;
                         }
-                        cachedTeams = msg.teams || [];
+                        updateTeamRoster(msg.teams);
                         if (msg.activated) document.getElementById('teams-modal').style.display = 'none';
                         if (msg.action !== 'get_teams') {
                             renderTeamsUI(msg);
                             document.getElementById('team-feedback').textContent = msg.action === 'edit_team' ? '' : ${scriptText("mobile_team_done")};
                         }
-                        renderTeamDropdown("");
                         break;
 
                 }

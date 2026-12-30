@@ -14,9 +14,11 @@ test('desktop restores chats and protects keyring and managed-secret forms from 
         constructor(options) {
             super();
             this.webContents = new EventEmitter();
+            this.history = [];
             this.mainFrame = { parent: null };
             Object.assign(this.webContents, {
                 id: options?.parent ? 2 : 1,
+                navigationHistory: { clear: () => { this.history = [this.mainFrame.url]; } },
                 setWindowOpenHandler() {},
                 getURL: () => this.mainFrame.url,
                 mainFrame: this.mainFrame,
@@ -28,6 +30,7 @@ test('desktop restores chats and protects keyring and managed-secret forms from 
         isDestroyed() { return !!this.destroyed; }
         focus() { this.focused = true; }
         async loadURL(url) {
+            this.history.push(url);
             this.mainFrame.url = url;
             this.webContents.emit('did-finish-load');
         }
@@ -97,6 +100,7 @@ test('desktop restores chats and protects keyring and managed-secret forms from 
     output({ type: 'response', id: resume.id, action: resume.action, ok: true, resumed_chat: true,
         messages: [{ role: 'user', content: 'restored' }], status: { active_agent: 'Rita', team: 'FixtureTeam', workspace: '/workspace', agents: [] } });
     await chatReady;
+    assert.deepEqual(window.history, ['federaide://app/chat'], 'Back must not lead to the launch animation');
     assert.equal(window.mainFrame.url, 'federaide://app/chat');
     assert.ok(replies.some(message => message.type === 'message_block' && message.content === 'restored'));
     assert.ok(!JSON.stringify(replies).includes('test-password'));

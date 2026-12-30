@@ -370,10 +370,11 @@ export function webEvents(message) {
           ...(message.resume_failed ? [{ type: 'notice', content: uiText('mobile_lite_session_load_failed') }] : []),
         ] : [{ type: 'log', content: error }];
       default: {
-        if (!ok) return [{ type: 'notice', content: error }];
+        const completion = action === 'switch_team' ? { team_switch_complete: true } : {};
+        if (!ok) return [{ type: 'notice', content: error, ...completion }];
         const cleared = action === 'clear_all' || message.cleared;
         return [
-          ...(cleared ? [{ type: 'clear_chat', is_nomem: message.status.is_nomem }] : []),
+          ...(cleared ? [{ type: 'clear_chat', is_nomem: message.status.is_nomem, ...completion }] : []),
           ...statusEvents(message.status, cleared || ['get_status', 'keyring_reset', 'keyring_unlock', 'keyring_initialize', 'select_agent', 'delete_agent', 'switch_team'].includes(action)),
         ];
       }

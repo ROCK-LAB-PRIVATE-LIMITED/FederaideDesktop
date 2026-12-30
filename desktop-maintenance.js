@@ -81,8 +81,26 @@ function maintenanceMenu({ app, autoUpdater, dialog, shell, Menu, window, perfor
         }
         manual = false;
     }
+    const supported = app.isPackaged && !process.env.PORTABLE_EXECUTABLE_FILE &&
+        (process.platform !== 'linux' || !!process.env.APPIMAGE);
+    const preference = path.join(app.getPath('userData'), 'automatic-updates');
+    let automatic = false;
+    try { automatic = supported && fs.readFileSync(preference, 'utf8') === 'enabled'; }
+    catch { /* Missing or unreadable preferences default to manual updates. */ }
     autoUpdater.autoDownload = true;
-    autoUpdater.autoInstallOnAppQuit = true;
+    autoUpdater.autoInstallOnAppQuit = automatic;
+    function setAutomatic(entry) {
+        if (busy) { entry.checked = automatic; return; }
+        try {
+            fs.writeFileSync(preference, entry.checked ? 'enabled' : 'disabled', { mode: 0o600 });
+        } catch (error) {
+            entry.checked = automatic;
+            void show({ type: 'error', message: 'Could not save the update preference.', detail: error.message });
+            return;
+        }
+        automatic = entry.checked;
+        autoUpdater.autoInstallOnAppQuit = automatic;
+    }
     autoUpdater.on('error', error => finish('Update failed. ' + error.message));
     autoUpdater.on('update-not-available', () => finish());
     autoUpdater.on('update-available', info => updateLabel('Downloading ' + info.version + '…'));
@@ -96,10 +114,9 @@ function maintenanceMenu({ app, autoUpdater, dialog, shell, Menu, window, perfor
         finish();
     });
     async function check(interactive) {
-        if (busy || checking) return;
+        if (busy || checking || (!interactive && !automatic)) return;
         if (downloaded) return confirm('install');
-        if (!app.isPackaged || process.env.PORTABLE_EXECUTABLE_FILE ||
-            (process.platform === 'linux' && !process.env.APPIMAGE)) {
+        if (!supported) {
             if (interactive) await fallback('This build uses manual updates.');
             return;
         }
@@ -120,6 +137,8 @@ function maintenanceMenu({ app, autoUpdater, dialog, shell, Menu, window, perfor
             { id: 'recreate', label: 'Delete and Recreate VM…', enabled: false, click: () => confirm('recreate') },
             { id: 'stop', label: 'Stop VM and Quit…', enabled: false, click: () => confirm('stop') },
             { type: 'separator' },
+            { id: 'automatic-updates', label: 'Automatic Updates', type: 'checkbox',
+                checked: automatic, enabled: supported, click: setAutomatic },
             { id: 'updates', label: checkLabel, click: () => check(true) },
             { label: 'Open Releases', click: () => shell.openExternal(releases) },
         ],

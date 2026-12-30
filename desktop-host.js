@@ -141,6 +141,8 @@ async function attachDesktop(window, sandbox) {
     });
     window.webContents.on('did-finish-load', () => {
         if (window.webContents.getURL() !== chatURL || !password) return;
+        // The launch page only receives status during boot. Never revisit it via Back.
+        window.webContents.navigationHistory.clear();
         watchDisplay();
         if (coldChat) {
             const chat = coldChat;

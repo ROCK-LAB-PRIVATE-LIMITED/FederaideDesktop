@@ -43,6 +43,8 @@ At window widths of 1,000 pixels or more the sidebar opens beside chat. Use the 
 
 Under **View**, choose **Restart VM** or **Stop VM and Quit** to stop running jobs. **Delete and Recreate VM** permanently removes software and files stored only in the VM after confirmation. Desktop restarts and provisions a new VM with the same host share. Save your work first.
 
+**View → Automatic Updates** is off by default. Enable it to check and download on launch and install downloaded updates on normal quit. Desktop remembers this choice on this device.
+
 **View → Check for Updates** checks for a new Desktop release. The menu shows download progress and offers installation with a restart when ready. Use **View → Open Releases** for manual updates.
 
 The first launch with this layout provisions a fresh VM under `~/.f-lima-desk`, outside the share. Desktop leaves the previous VM, team files and workspaces in place and does not import them. Native CLI teams remain separate.

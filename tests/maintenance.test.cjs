@@ -28,12 +28,16 @@ test('reset targets only the private VM and refuses redirected instances', async
     assert.ok(fs.existsSync(share));
 });
 
-function fixture(packaged = true) {
+function fixture(t, packaged = true, directory) {
+    if (!directory) {
+        directory = fs.mkdtempSync(path.join(os.tmpdir(), 'desktop-updates-'));
+        t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+    }
     const updater = new EventEmitter();
     const dialogs = [], actions = [], progress = [], replies = [];
     const item = id => menu.entries.find(entry => entry.id === id);
     const menu = maintenanceMenu({
-        app: { isPackaged: packaged, getVersion: () => '1' },
+        app: { getPath: () => directory, isPackaged: packaged, getVersion: () => '1' },
         Menu: { getApplicationMenu: () => ({ getMenuItemById: item }) },
         dialog: { showMessageBox: async (_, options) => {
             dialogs.push(options);
@@ -46,8 +50,8 @@ function fixture(packaged = true) {
     return { menu, item, updater, dialogs, replies, actions, progress };
 }
 
-test('VM actions require startup, explicit confirmation and exclude overlapping actions', async () => {
-    const { menu, item, dialogs, replies, actions } = fixture();
+test('VM actions require startup, explicit confirmation and exclude overlapping actions', async t => {
+    const { menu, item, dialogs, replies, actions } = fixture(t);
     await item('restart').click();
     assert.equal(dialogs.length, 0);
     menu.started();
@@ -63,10 +67,13 @@ test('update progress, background checks and confirmed installation', async t =>
     const old = process.env.APPIMAGE;
     process.env.APPIMAGE = '/tmp/example';
     t.after(() => { if (old === undefined) delete process.env.APPIMAGE; else process.env.APPIMAGE = old; });
-    const { menu, item, updater, dialogs, replies, actions, progress } = fixture();
+    const { menu, item, updater, dialogs, replies, actions, progress } = fixture(t);
     menu.started();
-    updater.checkForUpdatesAndNotify = async () => updater.emit('update-not-available');
+    let checks = 0;
+    updater.checkForUpdatesAndNotify = async () => { checks++; updater.emit('update-not-available'); };
     await menu.check(false);
+    assert.equal(checks, 0);
+    assert.equal(updater.autoInstallOnAppQuit, false);
     assert.equal(dialogs.length, 0);
     updater.checkForUpdates = async () => {
         updater.emit('download-progress', { percent: 50 });
@@ -83,9 +90,32 @@ test('update progress, background checks and confirmed installation', async t =>
     assert.deepEqual(actions, ['install']);
 });
 
-test('manual builds offer the desktop release page', async () => {
-    const { item, replies, actions } = fixture(false);
+test('manual builds offer the desktop release page', async t => {
+    const { item, replies, actions } = fixture(t, false);
     replies.push(1);
     await item('updates').click();
     assert.match(actions[0], /FederaideDesktop\/releases\/latest$/);
+});
+
+test('automatic updates require explicit opt-in and remember both choices across launches', async t => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'desktop-opt-in-'));
+    const old = process.env.APPIMAGE;
+    process.env.APPIMAGE = '/tmp/example';
+    t.after(() => {
+        fs.rmSync(dir, { recursive: true, force: true });
+        if (old === undefined) delete process.env.APPIMAGE; else process.env.APPIMAGE = old;
+    });
+    for (const expected of [false, true, false]) {
+        const { item, menu, updater } = fixture(t, true, dir);
+        const toggle = item('automatic-updates');
+        assert.equal(toggle.checked, expected);
+        assert.equal(updater.autoInstallOnAppQuit, expected);
+        let checks = 0;
+        updater.checkForUpdatesAndNotify = async () => { checks++; updater.emit('update-not-available'); };
+        await menu.check(false);
+        assert.equal(checks, Number(expected));
+        toggle.checked = !expected;
+        toggle.click(toggle);
+        assert.equal(updater.autoInstallOnAppQuit, !expected);
+    }
 });
